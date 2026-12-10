@@ -211,11 +211,15 @@ chung mẫu với FlowSQL: **CHÍNH XÁC MỘT dependency cho mọi trường h�
 <dependency>
   <groupId>vn.io.devhub</groupId>
   <artifactId>devhubai</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
 </dependency>
 ```
 
-Gradle: `implementation("vn.io.devhub:devhubai:0.1.0")`
+Gradle: `implementation("vn.io.devhub:devhubai:0.1.1")`
+
+> Ghi chú: `0.1.0` hiện có trên Central là bản cấu trúc cũ
+> (`devhubai-core` + `devhubai-spring-boot-starter` riêng). Bản **1 dependency
+> chuẩn** dưới đây phát hành từ `0.1.1` (xem `docs/MAVEN_PUBLISH.md` mục 5).
 
 - **Thuần Java**: dùng SPI `QwenEngineProvider` / `QwenRustCore` / `QwenRuntime`
   — jar không kéo theo dependency runtime nào (Spring được đánh dấu `optional`,
@@ -255,7 +259,7 @@ mỗi platform là 1 artifact `devhubai-natives-{platform}` do GitHub Actions bu
    <dependency>
      <groupId>vn.io.devhub</groupId>
      <artifactId>devhubai-natives-linux-x86_64</artifactId>
-     <version>0.1.0</version>
+     <version>0.1.1</version>
      <scope>runtime</scope>
    </dependency>
    ```

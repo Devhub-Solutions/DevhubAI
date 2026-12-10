@@ -4,9 +4,9 @@ Tọa độ đã chốt của thư viện (chung mẫu FlowSQL — **người d�
 
 | Artifact | GAV |
 |---|---|
-| Parent (POM) | `vn.io.devhub:devhubai-parent:0.1.0` |
-| **SDK — dep duy nhất cho người dùng** | `vn.io.devhub:devhubai:0.1.0` |
-| Natives nội bộ (5 platform, jar chỉ chứa native) | `vn.io.devhub:devhubai-natives-{linux,macos,windows}-{x86_64,aarch64}:0.1.0` |
+| Parent (POM) | `vn.io.devhub:devhubai-parent:0.1.1` |
+| **SDK — dep duy nhất cho người dùng** | `vn.io.devhub:devhubai:0.1.1` |
+| Natives nội bộ (5 platform, jar chỉ chứa native) | `vn.io.devhub:devhubai-natives-{linux,macos,windows}-{x86_64,aarch64}:0.1.1` |
 
 - `devhubai` = FFM binding + SPI + memory gate + model manager + **Spring Boot
   3 auto-config nhúng trong cùng jar** (optional — người dùng thuần Java không
@@ -45,8 +45,8 @@ jar → ký GPG → upload bundle lên Central Portal → bấm Publish** (workf
 ## 1. Chạy pipeline
 
 ```bash
-# Tạo tag khớp version trong java/pom.xml (hiện là 0.1.0)
-git tag v0.1.0 && git push origin v0.1.0
+# Tạo tag khớp version trong java/pom.xml (hiện là 0.1.1)
+git tag v0.1.1 && git push origin v0.1.1
 ```
 
 Workflow `release` sẽ:
@@ -99,13 +99,53 @@ Verify trên [central.sonatype.com](https://central.sonatype.com) bằng tìm
 <dependency>
   <groupId>vn.io.devhub</groupId>
   <artifactId>devhubai</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
 </dependency>
 ```
 
 Chạy lần đầu: loader tự tải native đúng platform từ Central vào
-`~/.cache/devhubai/native/0.1.0` rồi nạp — không cần chọn OS, không cần dep phụ.
+`~/.cache/devhubai/native/0.1.1` rồi nạp — không cần chọn OS, không cần dep phụ.
 Máy không có mạng: thêm `devhubai-natives-{platform}` scope `runtime`.
 
 Native `libqwen_rs_core` build riêng từ `rust-core/` (artifact Java không đóng
 gói .so — vá lỗi engine không phải phát hành lại SDK Java).
+
+## 5. Ghi nhận sự kiện 0.1.0 — version bị "đốt" + hạn mức Release Size (2026-12-10)
+
+**Chuyện gì xảy ra:**
+
+1. Trong ngày 2026-12-10, pipeline release đã upload **3 bundle** lên Portal
+   (~450 MB/bundle gồm 5 native ~90 MB + jar SDK — lần 1 `c3a2290a`, lần 2
+   `a1294f9b`, lần 3 `b7daf0a2`) ⇒ vượt **hạn mức Release Size tháng** của org
+   `Devhub Solutions` ⇒ **publishing bị chặn đến 01/01/2027**.
+2. Bundle cũ `a1294f9b` (cấu trúc 4 module: `devhubai-core`,
+   `devhubai-spring-boot-starter`, natives) đã bị bấm **Publish** lên Central
+   ⇒ **version 0.1.0 đã bị chiếm bởi cấu trúc cũ** (Central không cho ghi đè
+   version đã publish — artifact trên Central là vĩnh viễn).
+3. Bundle mới nhất `b7daf0a2` (cấu trúc 1-dep) FAILED validation vì mọi
+   component "already exists" (0.1.0 đã có) — đã **drop** qua API cho sạch.
+   `c3a2290a` Portal tự drop; `a1294f9b` đã PUBLISHED — không thể xóa.
+
+**Trạng thái hiện tại:** `0.1.0` trên Central dùng được nhưng là **cấu trúc
+cũ** (`vn.io.devhub:devhubai-core:0.1.0` + `devhubai-natives-*`). Bản **1
+dependency** (`vn.io.devhub:devhubai`) phát hành dưới **0.1.1**.
+
+**Bài học / quy ước:**
+
+- Chạy workflow `release` **mỗi version chỉ MỘT lần** (mỗi lần tốn ~450 MB
+  hạn mức tháng) — kiểm tra CI xanh trước khi tag.
+- **KHÔNG bấm Publish** trên Portal nếu chưa đối chiếu deployment là bản mới
+  nhất (xem tên version + thời gian upload trong màn hình Deployments).
+- Bundle upload lên Portal sẽ chờ ở trạng thái *Validated* — có thể **Drop**
+  qua UI/API khi chưa publish; **PUBLISHED thì không xóa được**.
+
+**Kế hoạch release 0.1.1** (sau 01/01/2027 khi hạn mức reset, hoặc liên hệ
+Sonatype support nâng hạn mức):
+
+```bash
+# 1. Đảm bảo CI xanh trên main
+# 2. Tag khớp version trong java/pom.xml (0.1.1)
+git tag v0.1.1 && git push origin v0.1.1
+# 3. Workflow release build 5 native + upload bundle (~450 MB quota)
+# 4. Bấm Publish trên https://central.sonatype.com/publishing/deployments
+```
