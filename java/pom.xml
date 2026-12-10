@@ -30,11 +30,12 @@
   </developers>
 
   <!-- Mẫu FlowSQL: người dùng chỉ thêm ĐÚNG 1 dependency vn.io.devhub:devhubai —
-       Spring auto-config nằm trong cùng jar (optional), native 5 platform nằm ở
-       devhubai-natives-* (artifact nội bộ cho NativeLibLoader tự tải lần đầu chạy). -->
+       Spring auto-config nằm trong cùng jar. Native 5 platform KHÔNG nằm trên
+       Maven Central (giữ bundle nhỏ, không vướng hạn mức Release Size): CI build
+       rồi upload lên GitHub Release kèm SHA256SUMS.txt, NativeLibLoader tự tải
+       + kiểm SHA-256 lần đầu chạy (xem docs/MAVEN_PUBLISH.md). -->
   <modules>
     <module>devhubai</module>
-    <module>devhubai-natives</module>
   </modules>
 
   <scm>

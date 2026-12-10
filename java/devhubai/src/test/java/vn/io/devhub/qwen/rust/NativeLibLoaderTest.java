@@ -13,7 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Unit test cho {@link NativeLibLoader} — không cần thư viện native thật:
- * platform detection, tên resource, URL tải, bung entry từ jar.
+ * platform detection, tên resource, tên/URL asset trên GitHub Release, parse
+ * SHA256SUMS, bung entry từ jar.
  */
 class NativeLibLoaderTest {
 
@@ -21,7 +22,7 @@ class NativeLibLoaderTest {
     Path tmp;
 
     @Test
-    void platformMatchesNativesArtifactNaming() {
+    void platformMatchesReleaseAssetNaming() {
         String platform = NativeLibLoader.platform();
         assertThat(platform).isIn(
                 "linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64", "windows-x86_64");
@@ -69,29 +70,49 @@ class NativeLibLoaderTest {
     }
 
     @Test
-    void nativesJarUrlUsesMavenCentralLayout() {
-        String url = NativeLibLoader.nativesJarUrl();
-        String artifact = "devhubai-natives-" + NativeLibLoader.platform();
-        String v = NativeLibLoader.sdkVersion();
-        assertThat(url).isEqualTo("https://repo1.maven.org/maven2/vn/io/devhub/"
-                + artifact + "/" + v + "/" + artifact + "-" + v + ".jar");
+    void releaseAssetNameUsesPlatformAndOsExtension() {
+        assertThat(NativeLibLoader.releaseAssetName("linux-x86_64"))
+                .isEqualTo("devhubai-native-linux-x86_64.so");
+        assertThat(NativeLibLoader.releaseAssetName("linux-aarch64"))
+                .isEqualTo("devhubai-native-linux-aarch64.so");
+        assertThat(NativeLibLoader.releaseAssetName("macos-x86_64"))
+                .isEqualTo("devhubai-native-macos-x86_64.dylib");
+        assertThat(NativeLibLoader.releaseAssetName("macos-aarch64"))
+                .isEqualTo("devhubai-native-macos-aarch64.dylib");
+        assertThat(NativeLibLoader.releaseAssetName("windows-x86_64"))
+                .isEqualTo("devhubai-native-windows-x86_64.dll");
     }
 
     @Test
-    void repositoryBaseSupportsMirrorOverride() {
-        String original = System.getProperty("devhubai.natives.repo");
+    void releaseAssetUrlUsesGitHubReleaseLayout() {
+        String platform = NativeLibLoader.platform();
+        String asset = NativeLibLoader.releaseAssetName(platform);
+        String ext = asset.substring(asset.lastIndexOf('.') + 1);
+        String url = NativeLibLoader.releaseAssetUrl(platform);
+        String v = NativeLibLoader.sdkVersion();
+        assertThat(url).isEqualTo("https://github.com/Devhub-Solutions/DevhubAI/releases/download/v"
+                + v + "/" + asset);
+        // asset = devhubai-native-<platform>.<ext> khớp platform hiện tại
+        assertThat(url).endsWith("devhubai-native-" + platform + "." + ext);
+    }
+
+    @Test
+    void releaseUrlSupportsOverrideWithVersionTemplate() {
+        String original = System.getProperty("devhubai.natives.release-url");
         try {
-            System.setProperty("devhubai.natives.repo", "https://nexus.example.vn/repository/maven-public/");
-            assertThat(NativeLibLoader.repositoryBase())
-                    .isEqualTo("https://nexus.example.vn/repository/maven-public");
-            // URL tải cũng phải đổi theo mirror
-            assertThat(NativeLibLoader.nativesJarUrl()).startsWith(
-                    "https://nexus.example.vn/repository/maven-public/vn/io/devhub/");
+            System.setProperty("devhubai.natives.release-url", "https://mirror.example.vn/dl/v{version}/");
+            assertThat(NativeLibLoader.releaseBaseUrl())
+                    .isEqualTo("https://mirror.example.vn/dl/v" + NativeLibLoader.sdkVersion());
+            // URL tải asset cũng phải đổi theo mirror (không có / thừa)
+            assertThat(NativeLibLoader.releaseAssetUrl(NativeLibLoader.platform())).startsWith(
+                    "https://mirror.example.vn/dl/v" + NativeLibLoader.sdkVersion()
+                            + "/devhubai-native-");
+            assertThat(NativeLibLoader.releaseAssetUrl(NativeLibLoader.platform())).doesNotContain("//dl");
         } finally {
             if (original == null) {
-                System.clearProperty("devhubai.natives.repo");
+                System.clearProperty("devhubai.natives.release-url");
             } else {
-                System.setProperty("devhubai.natives.repo", original);
+                System.setProperty("devhubai.natives.release-url", original);
             }
         }
     }
@@ -117,16 +138,55 @@ class NativeLibLoaderTest {
     }
 
     @Test
-    void explainFailureListsAllOptions() {
-        String msg = NativeLibLoader.explainFailure("UnsatisfiedLinkError mô phỏng");
-        assertThat(msg).contains("devhubai-natives-" + NativeLibLoader.platform());
-        assertThat(msg).contains(NativeLibLoader.bundledResourcePath());
-        assertThat(msg).contains("QRS_LIB_PATH");
-        assertThat(msg).contains("maven.org");
+    void checksumFromSumsContentParsesSha256sumFormat() {
+        String asset = NativeLibLoader.releaseAssetName("linux-x86_64");
+        String sums = """
+                # generated by release workflow
+                1111111111111111111111111111111111111111111111111111111111111111  devhubai-native-linux-aarch64.so
+                2222222222222222222222222222222222222222222222222222222222222222  %s
+                """ .formatted(asset);
+        assertThat(NativeLibLoader.checksumFromSumsContent(sums, asset))
+                .isEqualTo("2222222222222222222222222222222222222222222222222222222222222222");
+        // CRLF + 1 space + '*' marker (sha256sum binary mode) vẫn parse được
+        assertThat(NativeLibLoader.checksumFromSumsContent(
+                "3333333333333333333333333333333333333333333333333333333333333333 *"
+                        + asset + "\r\n", asset))
+                .isEqualTo("3333333333333333333333333333333333333333333333333333333333333333");
     }
 
     @Test
-    void describeResolutionOrderHasFourSteps() {
-        assertThat(NativeLibLoader.describeResolutionOrder()).hasSize(4);
+    void checksumFromSumsContentIgnoresBadLinesAndMissingAsset() {
+        String sums = """
+                zzz (không phải hex)  devhubai-native-linux-x86_64.so
+                4444444444444444444444444444444444444444444444444444444444444444  ten-khac.so
+                """;
+        assertThat(NativeLibLoader.checksumFromSumsContent(sums, "devhubai-native-linux-x86_64.so"))
+                .isNull();
+        assertThat(NativeLibLoader.checksumFromSumsContent("", "devhubai-native-linux-x86_64.so"))
+                .isNull();
+        assertThat(NativeLibLoader.checksumFromSumsContent(null, "devhubai-native-linux-x86_64.so"))
+                .isNull();
+    }
+
+    @Test
+    void embeddedChecksumAbsentForDevBuild() {
+        // jar SDK dev build không nhúng checksums (CI sinh lúc release) → null,
+        // loader sẽ fallback sang SHA256SUMS.txt trên release
+        assertThat(NativeLibLoader.embeddedChecksum(NativeLibLoader.platform())).isNull();
+    }
+
+    @Test
+    void explainFailureListsAllOptions() {
+        String msg = NativeLibLoader.explainFailure("UnsatisfiedLinkError mô phỏng");
+        assertThat(msg).contains(NativeLibLoader.releaseAssetName(NativeLibLoader.platform()));
+        assertThat(msg).contains("Devhub-Solutions/DevhubAI/releases");
+        assertThat(msg).contains("SHA256SUMS.txt");
+        assertThat(msg).contains("QRS_LIB_PATH");
+        assertThat(msg).contains("cache");
+    }
+
+    @Test
+    void describeResolutionOrderHasFiveSteps() {
+        assertThat(NativeLibLoader.describeResolutionOrder()).hasSize(5);
     }
 }

@@ -22,12 +22,20 @@ public abstract class NativeLibBase {
         String env = System.getenv("QRS_LIB_PATH");
         boolean present = env != null && !env.isBlank() && Files.exists(Path.of(env.trim()));
         if (!present) {
-            // Fallback theo platform: .so (linux) / .dylib (macOS) / .dll (Windows)
+            // Fallback: tìm native đã build trong rust-core/target/release/ — CWD
+            // của surefire là basedir module nên đi ngược lên tối đa 4 cấp cha
             for (String name : new String[]{"libqwen_rs_core.so", "libqwen_rs_core.dylib", "qwen_rs_core.dll"}) {
-                Path p = Paths.get("rust-core/target/release/" + name);
-                if (p.toFile().exists()) {
-                    env = p.toString();
-                    present = true;
+                Path dir = Paths.get("").toAbsolutePath();
+                for (int depth = 0; dir != null && depth < 4; depth++) {
+                    Path p = dir.resolve("rust-core/target/release/" + name);
+                    if (p.toFile().exists()) {
+                        env = p.toString();
+                        present = true;
+                        break;
+                    }
+                    dir = dir.getParent();
+                }
+                if (present) {
                     break;
                 }
             }

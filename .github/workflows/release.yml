@@ -1,8 +1,14 @@
 name: release
 
 # Build native cho 5 platform (linux x64/arm64, mac x64/arm64, win x64) →
-# đóng gói vào artifact devhubai-natives-* → ký GPG → upload bundle lên
-# Maven Central Portal (USER_MANAGED: bấm "Publish" trên UI sau khi kiểm tra).
+# upload native + SHA256SUMS.txt lên GitHub Release v{version} (host miễn phí,
+# không tốn hạn mức Release Size của Maven Central) → bundle Maven SIÊU NHỎ
+# (parent pom + jar SDK + sources + javadoc ≈ 2 MB) lên Central Portal
+# (USER_MANAGED: bấm "Publish" trên UI sau khi kiểm tra).
+#
+# Native KHÔNG còn nằm trên Maven Central: NativeLibLoader detect OS/arch rồi
+# tải asset devhubai-native-{platform} từ release v{version}, kiểm SHA-256
+# (checksum nhúng trong jar, sinh tại bước "Ghi checksum" dưới đây) rồi nạp.
 #
 # Lưu ý: macOS Intel (x86_64-apple-darwin) cross-compile trên runner macos-15
 # (arm64) vì runner macos-13 đã bị GitHub retire — Apple SDK trên runner arm
@@ -15,6 +21,9 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   natives:
@@ -69,10 +78,11 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish lên Maven Central
+    name: Native → GitHub Release, SDK → Maven Central
     needs: natives
     runs-on: ubuntu-latest
     env:
+      GH_TOKEN: ${{ github.token }}
       MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
       MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -91,26 +101,54 @@ jobs:
           pattern: natives-*
           path: download-natives
 
-      - name: Đặt native vào đúng module devhubai-natives-*
+      # Tên asset phải KHỚP NativeLibLoader.releaseAssetName():
+      # devhubai-native-{linux,macos,windows}-{x86_64,aarch64}.{so,dylib,dll}
+      - name: Đóng gói dist + sinh SHA256SUMS.txt
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+          mkdir -p dist
           declare -A LIBS=(
-            [linux-x86_64]=libqwen_rs_core.so
-            [linux-aarch64]=libqwen_rs_core.so
-            [macos-x86_64]=libqwen_rs_core.dylib
-            [macos-aarch64]=libqwen_rs_core.dylib
-            [windows-x86_64]=qwen_rs_core.dll
+            [linux-x86_64]="libqwen_rs_core.so"
+            [linux-aarch64]="libqwen_rs_core.so"
+            [macos-x86_64]="libqwen_rs_core.dylib"
+            [macos-aarch64]="libqwen_rs_core.dylib"
+            [windows-x86_64]="qwen_rs_core.dll"
           )
           for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64; do
             lib="${LIBS[$platform]}"
             src="download-natives/natives-$platform/$lib"
-            dst="java/devhubai-natives/devhubai-natives-$platform/native/$lib"
+            ext="${lib##*.}"
+            dst="dist/devhubai-native-$platform.$ext"
             test -s "$src" || { echo "Thiếu $src — matrix không đủ platform"; exit 1; }
-            mkdir -p "$(dirname "$dst")"
             cp "$src" "$dst"
             echo "$platform: $(du -h "$dst" | cut -f1)"
           done
+          cd dist
+          sha256sum devhubai-native-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # Checksum nhúng vào jar SDK (resource META-INF) — loader ưu tiên đọc từ
+      # đây, fallback fetch SHA256SUMS.txt trên release. Phải ghi TRƯỚC mvn deploy.
+      - name: Ghi checksum vào resource của jar SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          props="java/devhubai/src/main/resources/META-INF/devhubai/native-checksums.properties"
+          mkdir -p "$(dirname "$props")"
+          {
+            echo "# Sinh tự động bởi .github/workflows/release.yml — KHÔNG sửa tay."
+            echo "# key = platform, value = SHA-256 của devhubai-native-{platform} trên GitHub Release v$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout --file java/pom.xml | tail -n 1 | tr -d '[:space:]')"
+            for f in dist/devhubai-native-*; do
+              p="$(basename "$f")"
+              p="${p#devhubai-native-}"
+              p="${p%.*}"
+              echo "$p=$(sha256sum "$f" | cut -d' ' -f1)"
+            done
+          } > "$props"
+          echo "---- $props ----"
+          cat "$props"
+          test "$(grep -c '=' "$props")" -ge 5 || { echo "Thiếu checksum cho 1 trong 5 platform"; exit 1; }
 
       - name: Import GPG key CI
         shell: bash
@@ -135,13 +173,37 @@ jobs:
           </settings>
           XML
 
-      # Native đã được build riêng nên bỏ qua test (CI đã chạy đầy đủ trên 5 OS)
-      - name: Deploy (sources + javadoc + GPG + bundle lên Central Portal)
+      # Native phải có TRƯỚC khi jar SDK ra mắt trên Central — ai cài dependency
+      # cũng tải được native. Release đã có thì chỉ upload lại (--clobber, idempotent).
+      - name: Upload native + SHA256SUMS.txt lên GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout --file java/pom.xml | tail -n 1 | tr -d '[:space:]')"
+          TAG="v$VER"
+          echo "Release tag: $TAG"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "devhubai v$VER" \
+              --notes "Native binaries cho SDK \`vn.io.devhub:devhubai:$VER\`.
+          \`NativeLibLoader\` tải asset đúng platform ở đây, kiểm SHA-256 bằng \`SHA256SUMS.txt\` rồi nạp."
+          gh release upload "$TAG" dist/devhubai-native-* dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Đã upload $(ls dist/ | wc -l) file lên release $TAG"
+
+      # Native đã được build riêng nên bỏ qua test (CI đã chạy đầy đủ trên 5 OS).
+      # Bundle giờ chỉ gồm: devhubai-parent pom + devhubai jar + sources + javadoc ≈ 2 MB.
+      - name: Deploy SDK (sources + javadoc + GPG + bundle nhỏ lên Central Portal)
         run: mvn -B -Pcentral -DskipTests deploy --file java/pom.xml
 
       - name: Tóm tắt
         if: always()
         run: |
-          echo "Bundle đã upload lên Central Portal (autoPublish=false)." >> "$GITHUB_STEP_SUMMARY"
-          echo "Bước tiếp theo: mở https://central.sonatype.com → Publish → chọn bundle → bấm Publish." >> "$GITHUB_STEP_SUMMARY"
-          echo "Namespace phải được xác minh (vn.io.devhub) trước khi bấm Publish." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Kết quả release"
+            echo "- Native 5 platform + SHA256SUMS.txt → GitHub Release (xem tab Releases)."
+            echo "- Bundle Maven (~2 MB: parent pom + jar SDK + sources + javadoc) → Central Portal (autoPublish=false)."
+            echo "- Bước tiếp theo: mở https://central.sonatype.com → Publishing → Deployments → bấm Publish."
+            echo "- Nếu bundle bị từ chối vì hạn mức Release Size: kiểm tra dung lượng bundle trong log —"
+            echo "  chuẩn mới chỉ ~2 MB, nếu vượt nghĩa là jar đã nhúng native (không được phép)."
+          } >> "$GITHUB_STEP_SUMMARY"

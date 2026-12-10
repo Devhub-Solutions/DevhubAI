@@ -15,9 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Integration test "tải về dùng được": đóng gói thư viện native thật (đã build
- * Rust) vào một natives jar đúng layout, rồi để {@link NativeLibLoader} tự tìm —
- * bung ra cache và nạp qua FFM như khi người dùng thêm dependency
- * {@code devhubai-natives-{platform}}.
+ * Rust) vào một jar đúng layout bundled, rồi để {@link NativeLibLoader} tự tìm —
+ * bung ra cache và nạp qua FFM như khi người dùng chủ động đóng gói native
+ * offline trong classpath.
  *
  * <p>Thiếu lib native (chưa build Rust) → SKIP, không fail.</p>
  */
@@ -28,15 +28,31 @@ class NativeLibBundledTest {
 
     static Path realLib;
 
+    private static final String[] LIB_NAMES = {
+            "libqwen_rs_core.so", "libqwen_rs_core.dylib", "qwen_rs_core.dll"};
+
+    /**
+     * Tìm native đã build trong {@code rust-core/target/release/} — CWD của
+     * surefire là basedir module ({@code java/devhubai}) nên đi ngược lên tối
+     * đa 4 cấp cha để tìm repo root.
+     */
+    static Path findBuiltLib() {
+        Path dir = Path.of("").toAbsolutePath();
+        for (int depth = 0; dir != null && depth < 4; depth++) {
+            for (String name : LIB_NAMES) {
+                Path p = dir.resolve("rust-core/target/release/" + name);
+                if (Files.exists(p)) {
+                    return p;
+                }
+            }
+            dir = dir.getParent();
+        }
+        return null;
+    }
+
     @BeforeAll
     static void requireRealLib() {
-        for (String name : new String[]{"libqwen_rs_core.so", "libqwen_rs_core.dylib", "qwen_rs_core.dll"}) {
-            Path p = Path.of("rust-core/target/release/" + name);
-            if (Files.exists(p)) {
-                realLib = p;
-                break;
-            }
-        }
+        realLib = findBuiltLib();
         assumeTrue(realLib != null,
                 "Chưa build Rust core (rust-core/target/release/*) — SKIP test bundled native");
     }
@@ -44,7 +60,7 @@ class NativeLibBundledTest {
     @Test
     void loaderResolvesBundledNativeFromJarAndLoadsIt() throws Exception {
         String entry = NativeLibLoader.bundledResourcePath();
-        Path jar = tmp.resolve("devhubai-natives-" + NativeLibLoader.platform() + "-0.1.0.jar");
+        Path jar = tmp.resolve("devhubai-native-bundle-" + NativeLibLoader.platform() + ".jar");
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
             out.putNextEntry(new JarEntry(entry));
             Files.copy(realLib, out);

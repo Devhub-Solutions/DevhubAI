@@ -16,8 +16,9 @@
   <name>devhubai</name>
   <description>DevhubAI SDK — một dependency duy nhất: FFM binding + SPI + memory gate +
     model manager + Spring Boot 3 auto-config (optional, không ép dùng Spring).
-    Native Rust libqwen_rs_core KHÔNG nằm trong jar: NativeLibLoader tự nạp theo
-    thứ tự QRS_LIB_PATH → bundled classpath (natives jar) → tự tải từ Maven Central
+    Native Rust libqwen_rs_core KHÔNG nằm trong jar (hosted trên GitHub Release
+    kèm SHA-256): NativeLibLoader tự nạp theo thứ tự QRS_LIB_PATH → bundled
+    classpath → cache lần tải trước → tự tải từ GitHub Release + kiểm SHA-256
     lần đầu chạy → System.loadLibrary.</description>
 
   <dependencies>

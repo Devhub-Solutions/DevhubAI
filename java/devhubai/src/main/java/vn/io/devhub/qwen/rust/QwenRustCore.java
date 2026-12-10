@@ -99,8 +99,8 @@ public final class QwenRustCore implements AutoCloseable {
 
     /**
      * Load theo thứ tự "tải về dùng được": {@code -Dqwen.rust.library-path} /
-     * {@code QRS_LIB_PATH} → native bundled trong classpath (artifact
-     * {@code devhubai-natives-*}) → tự tải natives jar từ Maven Central →
+     * {@code QRS_LIB_PATH} → native bundled trong classpath → cache của lần tải
+     * trước → tự tải từ GitHub Release (SHA-256 được kiểm tra trước khi nạp) →
      * {@code System.loadLibrary}. Chi tiết: {@link NativeLibLoader}.
      */
     public static QwenRustCore loadDefault() {
@@ -111,7 +111,15 @@ public final class QwenRustCore implements AutoCloseable {
                 return load(Path.of(candidate.trim()));
             }
         }
-        java.nio.file.Path resolved = NativeLibLoader.resolve(true);
+        java.nio.file.Path resolved;
+        try {
+            resolved = NativeLibLoader.resolve(true);
+        } catch (java.io.IOException e) {
+            // Checksum lệch / native chưa xác thực — lỗi bảo mật, KHÔNG fallback
+            // sang cách nạp khác với file đã bị can thiệp.
+            String msg = e.getMessage();
+            throw new UnsatisfiedLinkError(msg != null ? msg : e.toString());
+        }
         if (resolved != null) {
             // libraryDescription = đường dẫn tuyệt đối sau khi bung cache — đủ để debug
             return load(resolved);

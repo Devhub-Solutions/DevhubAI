@@ -52,13 +52,12 @@ rust-core/                       # Rust workspace (cdylib + rlib cho test)
 │   ├── isa.rs, gguf.rs, error.rs
 examples/                        # CLI + bench (module demo NGOÀI reactor — build như người dùng cuối)
 java/
-├── devhubai/                    # MỘT artifact duy nhất vn.io.devhub:devhubai
+├── devhubai/                    # MỘT artifact duy nhất vn.io.devhub:devhubai (jar ~100 KB, KHÔNG chứa native)
 │   └── vn/io/devhub/qwen/       # api (FFM/SPI) • rust (loader/binding) • gate • model • spring (auto-config nhúng)
-└── devhubai-natives/            # 5 jar native NỘI BỘ (CI build — loader tự tải lần đầu chạy, người dùng không thêm vào pom)
 bench/                           # prompts + scripts + results CSV
 scripts/                         # build-linux.sh, run_java_tests.sh, smoke_test.sh, e2e_mistralrs.sh
 docs/                            # ABI-SPI.md, MEMORY_SAFETY.md, MEMORY_GATE.md, MODEL_MANAGER.md, BENCHMARK_PLAN.md, VERIFICATION.md, MAVEN_PUBLISH.md
-.github/workflows/               # ci.yml (test 5 OS) + release.yml (build natives → GPG → Central Portal)
+.github/workflows/               # ci.yml (test 5 OS) + release.yml (native → GitHub Release + SHA256SUMS, SDK → Central Portal)
 ```
 
 ## 3. Build nhanh
@@ -84,7 +83,7 @@ Kết quả đã chạy thật (chi tiết `docs/VERIFICATION.md`):
 | Bộ test | Số lượng | Kết quả |
 |---|---|---|
 | `cargo test` (ABI + registry + stream + cancel + busy + GGUF) | 41 | **41 pass** |
-| `mvn test` devhubai (FFM lifecycle, golden conformance, stream, busy, UTF-8 VI, gate, model manager, spring auto-config) | 96 | **96 pass** |
+| `mvn test` devhubai (FFM lifecycle, golden conformance, stream, busy, UTF-8 VI, gate, model manager, spring auto-config, loader download/checksum) | 105 | **105 pass** |
 
 Điểm nhấn conformance: Java và Rust cùng sinh **byte-for-byte** output cho
 `("hello world", seed=42, n=8)` → `tok core thread safe stream core ffm thread`.
@@ -233,45 +232,44 @@ Gradle: `implementation("vn.io.devhub:devhubai:0.1.1")`
 Các bước publish lên Maven Central: `docs/MAVEN_PUBLISH.md`
 (profile `central` đã có sẵn trong pom cha — sources + javadoc + ký GPG).
 
-### 8.1 Natives per-platform + NativeLibLoader — "tải về dùng được"
+### 8.1 Native trên GitHub Release + NativeLibLoader — "tải về dùng được"
 
-Native Rust **nằm ngoài JAR chính** (cdylib mistral.rs nặng ~90 MB/platform):
-mỗi platform là 1 artifact `devhubai-natives-{platform}` do GitHub Actions build.
-Đây là **artifact nội bộ** — người dùng KHÔNG cần thêm vào pom, loader tự tải
-đúng platform cho máy mình:
+Native Rust **không nằm trên Maven Central** (cdylib mistral.rs nặng ~90 MB/platform —
+nhúng vào bundle sẽ đốt hạn mức Release Size tháng của Central Portal). Thay vào đó:
+CI build 5 platform rồi **upload lên GitHub Release `v{version}`** của
+`Devhub-Solutions/DevhubAI` kèm file `SHA256SUMS.txt`:
 
-| Artifact (nội bộ) | Runner CI | Native |
+| Asset trên GitHub Release | Runner CI | Native |
 |---|---|---|
-| `devhubai-natives-linux-x86_64` | ubuntu-latest | libqwen_rs_core.so |
-| `devhubai-natives-linux-aarch64` | ubuntu-24.04-arm | libqwen_rs_core.so |
-| `devhubai-natives-macos-x86_64` | macos-15 (cross-compile Intel) | libqwen_rs_core.dylib |
-| `devhubai-natives-macos-aarch64` | macos-15 (Apple Silicon) | libqwen_rs_core.dylib |
-| `devhubai-natives-windows-x86_64` | windows-latest | qwen_rs_core.dll |
+| `devhubai-native-linux-x86_64.so` | ubuntu-latest | libqwen_rs_core.so |
+| `devhubai-native-linux-aarch64.so` | ubuntu-24.04-arm | libqwen_rs_core.so |
+| `devhubai-native-macos-x86_64.dylib` | macos-15 (cross-compile Intel) | libqwen_rs_core.dylib |
+| `devhubai-native-macos-aarch64.dylib` | macos-15 (Apple Silicon) | libqwen_rs_core.dylib |
+| `devhubai-native-windows-x86_64.dll` | windows-latest | qwen_rs_core.dll |
+| `SHA256SUMS.txt` | ubuntu-latest | checksum chuẩn của cả 5 asset |
 
 `QwenRustCore.loadDefault()` (SPI, auto-config Spring, CLI) tự phân giải qua
 `NativeLibLoader` theo thứ tự:
 
 1. Đường dẫn tường minh: `-Dqwen.rust.library-path` / `QRS_LIB_PATH`;
 2. **Bundled trong classpath**: resource `native/qwen-rs-core/{platform}/{lib}`
-   — CHẾ ĐỘ OFFLINE (máy không có mạng): thêm 1 dep runtime đúng platform:
-   ```xml
-   <!-- Chỉ cần khi máy KHÔNG có mạng — bình thường đã có mục 3 tự tải -->
-   <dependency>
-     <groupId>vn.io.devhub</groupId>
-     <artifactId>devhubai-natives-linux-x86_64</artifactId>
-     <version>0.1.1</version>
-     <scope>runtime</scope>
-   </dependency>
-   ```
-3. **Tự tải từ Maven Central** lần đầu chạy (MẶC ĐỊNH — chỉ cần dep `devhubai`
-   là đủ): tải natives jar đúng phiên bản về cache
-   `~/.cache/devhubai/native/{version}`, bung ra rồi nạp — đổi mirror bằng
-   `-Ddevhubai.natives.repo=<url>`, tắt bằng `-Ddevhubai.natives.download=false`;
-4. `System.loadLibrary("qwen_rs_core")` (fallback cũ).
+   — chỉ khi ai đó chủ ý đóng gói native offline vào jar;
+3. **Cache lần tải trước**: `~/.cache/devhubai/native/{version}/{lib}`;
+4. **Tự tải từ GitHub Release** lần đầu chạy (MẶC ĐỊNH — chỉ cần dep `devhubai`
+   là đủ): detect OS/arch → tải asset đúng platform → **kiểm SHA-256** (checksum
+   nhúng trong jar tại `META-INF/devhubai/native-checksums.properties`, fallback
+   fetch `SHA256SUMS.txt` trên cùng release) → ghi cache rồi nạp. Đổi nguồn bằng
+   `-Ddevhubai.natives.release-url=<template {version}>`, tắt kiểm checksum bằng
+   `-Ddevhubai.natives.verify=false` (không khuyến nghị), tắt tải bằng
+   `-Ddevhubai.natives.download=false`;
+5. `System.loadLibrary("qwen_rs_core")` (fallback cũ).
 
-Đã xác minh E2E: jar natives chứa `.so` thật → `QwenCli` chạy KHÔNG cần
-`--lib`/`QRS_LIB_PATH` — loader tự bung 90 MB ra cache và stream đúng chuỗi
-golden. Chi tiết tải model vẫn như mục trên (model không bao giờ nằm trong JAR).
+Checksum sai / thiếu checksum chuẩn → **fail closed**: xóa file tải về, không nạp.
+Máy không có mạng: tải asset đúng platform từ trang Releases về, chép vào
+`~/.cache/devhubai/native/{version}/` với đúng tên lib
+(`libqwen_rs_core.so` / `libqwen_rs_core.dylib` / `qwen_rs_core.dll`), hoặc đặt
+`QRS_LIB_PATH` trỏ tới file đã tải. Chi tiết tải model vẫn như mục trên (model
+không bao giờ nằm trong JAR).
 
 ```java
 QwenRuntime qwen = QwenRuntime.builder()
