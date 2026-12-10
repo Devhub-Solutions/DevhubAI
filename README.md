@@ -9,10 +9,10 @@
 
 ```text
 ┌──────────────────────────── Java (JDK 25 LTS, FFM final) ────────────────────────────┐
-│  devhubai-spring-boot-starter        devhubai-examples (CLI / QwenBench / FfiOverhead)   │
+│  devhubai — MỘT artifact (api/rust/gate/model + spring auto-config)  examples (CLI/Bench) │
 │  QwenChatModel │ HealthIndicator │ QwenEngineSpi (ServiceLoader SPI)                 │
 │                     ▼                                                                 │
-│  devhubai-core: QwenRustCore (downcall) — Arena buffer-fill, upcall stub Arena.ofShared│
+│  vn.io.devhub.qwen.rust.QwenRustCore (downcall) — Arena buffer-fill, upcall Arena.ofShared│
 └───────────────────────────────────────┬───────────────────────────────────────────────┘
                                         │ C ABI ổn định qrs_* (JSON config, buffer-fill)
 ┌───────────────────────────────────────▼───────────────────────────────────────────────┐
@@ -50,12 +50,11 @@ rust-core/                       # Rust workspace (cdylib + rlib cho test)
 │   ├── engines/reference.rs     # engine deterministic cho CI
 │   ├── engines/mistralrs.rs     # engine mistral.rs 0.8.1 (feature mistralrs)
 │   ├── isa.rs, gguf.rs, error.rs
+examples/                        # CLI + bench (module demo NGOÀI reactor — build như người dùng cuối)
 java/
-├── devhubai-core/               # FFM binding + SPI + gate + model manager (không dependency runtime)
-│   └── vn.io.devhub.qwen.model/  # vòng đời model: ModelSpec/Catalog/Repository/Downloader/Manager + QwenRuntime
-├── devhubai-spring-boot-starter/# auto-config + QwenChatModel + HealthIndicator + bean ModelManager
-├── devhubai-examples/               # QwenCli, QwenBench, QwenFfiOverhead, ModelCli
-└── devhubai-natives/                # 5 module jar native (CI build): linux/macos/win × x86_64/aarch64
+├── devhubai/                    # MỘT artifact duy nhất vn.io.devhub:devhubai
+│   └── vn/io/devhub/qwen/       # api (FFM/SPI) • rust (loader/binding) • gate • model • spring (auto-config nhúng)
+└── devhubai-natives/            # 5 jar native NỘI BỘ (CI build — loader tự tải lần đầu chạy, người dùng không thêm vào pom)
 bench/                           # prompts + scripts + results CSV
 scripts/                         # build-linux.sh, run_java_tests.sh, smoke_test.sh, e2e_mistralrs.sh
 docs/                            # ABI-SPI.md, MEMORY_SAFETY.md, MEMORY_GATE.md, MODEL_MANAGER.md, BENCHMARK_PLAN.md, VERIFICATION.md, MAVEN_PUBLISH.md
@@ -85,8 +84,7 @@ Kết quả đã chạy thật (chi tiết `docs/VERIFICATION.md`):
 | Bộ test | Số lượng | Kết quả |
 |---|---|---|
 | `cargo test` (ABI + registry + stream + cancel + busy + GGUF) | 41 | **41 pass** |
-| `mvn test` devhubai-core (FFM lifecycle, golden conformance, stream, busy, UTF-8 VI) | 33 | **33 pass** |
-| `mvn test` starter (auto-config + health UP với thư viện thật) | 3 | **3 pass** |
+| `mvn test` devhubai (FFM lifecycle, golden conformance, stream, busy, UTF-8 VI, gate, model manager, spring auto-config) | 96 | **96 pass** |
 
 Điểm nhấn conformance: Java và Rust cùng sinh **byte-for-byte** output cho
 `("hello world", seed=42, n=8)` → `tok core thread safe stream core ffm thread`.
@@ -95,7 +93,7 @@ Kết quả đã chạy thật (chi tiết `docs/VERIFICATION.md`):
 
 ```bash
 java --enable-native-access=ALL-UNNAMED \
-  -cp java/devhubai-examples/target/classes:java/devhubai-core/target/classes \
+  -cp examples/target/classes:java/devhubai/target/classes \
   vn.io.devhub.qwen.examples.QwenCli \
   --lib rust-core/target/release/libqwen_rs_core.so \
   --model /models/Qwen3-0.6B-Q4_K_M.gguf \
@@ -118,7 +116,7 @@ Với model thật cần lib build kèm `--features mistralrs`:
 @RequiredArgsConstructor
 @Service
 public class ChatService {
-    private final QwenChatModel qwen;            // bean tự sinh từ starter
+    private final QwenChatModel qwen;            // bean tự sinh từ auto-config nhúng trong devhubai
 
     public String ask(String question) {
         return qwen.chat(question,
@@ -206,48 +204,54 @@ thư viện/ khởi động/ tạo bean không có một byte tải nào. Model 
 lần vào cache cục bộ khi cần, từ lần sau nạp từ đĩa — `QwenRuntime` là “một cửa”
 gộp vòng đời model + gate bộ nhớ:
 
-**Tọa độ Maven** (groupId `vn.io.devhub`, tên thư viện `devhubai`, package
-gốc `vn.io.devhub.qwen`):
+**Tọa độ Maven** (groupId `vn.io.devhub`, package gốc `vn.io.devhub.qwen`) —
+chung mẫu với FlowSQL: **CHÍNH XÁC MỘT dependency cho mọi trường hợp**:
 
 ```xml
-<!-- Thuần Java: FFM binding + gate bộ nhớ + model manager (không dependency runtime) -->
 <dependency>
   <groupId>vn.io.devhub</groupId>
-  <artifactId>devhubai-core</artifactId>
-  <version>0.1.0</version>
-</dependency>
-
-<!-- Spring Boot 3: auto-config + QwenChatModel + HealthIndicator + ModelManager bean -->
-<dependency>
-  <groupId>vn.io.devhub</groupId>
-  <artifactId>devhubai-spring-boot-starter</artifactId>
+  <artifactId>devhubai</artifactId>
   <version>0.1.0</version>
 </dependency>
 ```
+
+Gradle: `implementation("vn.io.devhub:devhubai:0.1.0")`
+
+- **Thuần Java**: dùng SPI `QwenEngineProvider` / `QwenRustCore` / `QwenRuntime`
+  — jar không kéo theo dependency runtime nào (Spring được đánh dấu `optional`,
+  class auto-config chỉ được nạp khi Spring Boot có trên classpath).
+- **Spring Boot 3**: auto-config + `QwenChatModel` + `HealthIndicator` + bean
+  `ModelManager` nằm SẴN trong cùng jar — khai báo `application.yml` là dùng
+  (cách FlowSQL nhúng `spring/FlowSqlAutoConfiguration` vào jar chính).
+- **Native 5 platform** không cần chọn: `NativeLibLoader` tự nạp đúng bản cho
+  OS/CPU (mục 8.1).
 
 Các bước publish lên Maven Central: `docs/MAVEN_PUBLISH.md`
 (profile `central` đã có sẵn trong pom cha — sources + javadoc + ký GPG).
 
 ### 8.1 Natives per-platform + NativeLibLoader — "tải về dùng được"
 
-Native Rust **nằm ngoài JAR** (cdylib mistral.rs nặng ~90 MB/platform):
-mỗi platform là 1 artifact `devhubai-natives-{platform}` do GitHub Actions build:
+Native Rust **nằm ngoài JAR chính** (cdylib mistral.rs nặng ~90 MB/platform):
+mỗi platform là 1 artifact `devhubai-natives-{platform}` do GitHub Actions build.
+Đây là **artifact nội bộ** — người dùng KHÔNG cần thêm vào pom, loader tự tải
+đúng platform cho máy mình:
 
-| Artifact | Runner CI | Native |
+| Artifact (nội bộ) | Runner CI | Native |
 |---|---|---|
 | `devhubai-natives-linux-x86_64` | ubuntu-latest | libqwen_rs_core.so |
 | `devhubai-natives-linux-aarch64` | ubuntu-24.04-arm | libqwen_rs_core.so |
-| `devhubai-natives-macos-x86_64` | macos-13 (Intel) | libqwen_rs_core.dylib |
+| `devhubai-natives-macos-x86_64` | macos-15 (cross-compile Intel) | libqwen_rs_core.dylib |
 | `devhubai-natives-macos-aarch64` | macos-15 (Apple Silicon) | libqwen_rs_core.dylib |
 | `devhubai-natives-windows-x86_64` | windows-latest | qwen_rs_core.dll |
 
-`QwenRustCore.loadDefault()` (SPI, starter Spring, CLI) tự phân giải qua
+`QwenRustCore.loadDefault()` (SPI, auto-config Spring, CLI) tự phân giải qua
 `NativeLibLoader` theo thứ tự:
 
 1. Đường dẫn tường minh: `-Dqwen.rust.library-path` / `QRS_LIB_PATH`;
 2. **Bundled trong classpath**: resource `native/qwen-rs-core/{platform}/{lib}`
-   — chỉ cần thêm dependency đúng platform là chạy offline:
+   — CHẾ ĐỘ OFFLINE (máy không có mạng): thêm 1 dep runtime đúng platform:
    ```xml
+   <!-- Chỉ cần khi máy KHÔNG có mạng — bình thường đã có mục 3 tự tải -->
    <dependency>
      <groupId>vn.io.devhub</groupId>
      <artifactId>devhubai-natives-linux-x86_64</artifactId>
@@ -255,8 +259,9 @@ mỗi platform là 1 artifact `devhubai-natives-{platform}` do GitHub Actions bu
      <scope>runtime</scope>
    </dependency>
    ```
-3. **Tự tải từ Maven Central** lần đầu chạy: tải natives jar đúng phiên bản về
-   cache `~/.cache/devhubai/native/{version}`, bung ra rồi nạp — đổi mirror bằng
+3. **Tự tải từ Maven Central** lần đầu chạy (MẶC ĐỊNH — chỉ cần dep `devhubai`
+   là đủ): tải natives jar đúng phiên bản về cache
+   `~/.cache/devhubai/native/{version}`, bung ra rồi nạp — đổi mirror bằng
    `-Ddevhubai.natives.repo=<url>`, tắt bằng `-Ddevhubai.natives.download=false`;
 4. `System.loadLibrary("qwen_rs_core")` (fallback cũ).
 

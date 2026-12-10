@@ -1,13 +1,19 @@
 # Publish devhubai lên Maven Central — qua GitHub Actions
 
-Tọa độ đã chốt của thư viện:
+Tọa độ đã chốt của thư viện (chung mẫu FlowSQL — **người dùng chỉ thêm 1 dep**):
 
 | Artifact | GAV |
 |---|---|
 | Parent (POM) | `vn.io.devhub:devhubai-parent:0.1.0` |
-| Core (FFM + gate + model manager) | `vn.io.devhub:devhubai-core:0.1.0` |
-| Spring Boot 3 starter | `vn.io.devhub:devhubai-spring-boot-starter:0.1.0` |
-| Natives (5 platform, jar chỉ chứa native) | `vn.io.devhub:devhubai-natives-{linux,macos,windows}-{x86_64,aarch64}:0.1.0` |
+| **SDK — dep duy nhất cho người dùng** | `vn.io.devhub:devhubai:0.1.0` |
+| Natives nội bộ (5 platform, jar chỉ chứa native) | `vn.io.devhub:devhubai-natives-{linux,macos,windows}-{x86_64,aarch64}:0.1.0` |
+
+- `devhubai` = FFM binding + SPI + memory gate + model manager + **Spring Boot
+  3 auto-config nhúng trong cùng jar** (optional — người dùng thuần Java không
+  kéo theo Spring).
+- Natives là artifact nội bộ: `NativeLibLoader` tự tải jar đúng platform từ
+  Central lần đầu chạy (mặc định) — hoặc người dùng thêm dep natives scope
+  `runtime` khi muốn offline.
 
 Pipeline chuẩn: **GitHub Actions build native cho 5 platform → đóng gói natives
 jar → ký GPG → upload bundle lên Central Portal → bấm Publish** (workflow
@@ -77,6 +83,8 @@ Lưu ý:
 
 - Natives jar phải có sẵn lib trong `java/devhubai-natives/*/native/` trước khi
   deploy (CI tự đặt; trên máy dev jar chỉ chứa README+LICENSE — không publish).
+- Deploy dùng `--file java/pom.xml`: reactor gồm `devhubai` + 5 natives
+  (`examples/` ở repo root nằm NGOÀI reactor — không bao giờ bị publish).
 - Javadoc đã tắt doclint vì comment tiếng Việt có ký tự Unicode — vẫn build đúng.
 - Model GGUF **không bao giờ** nằm trong artifact; người dùng tải qua
   `ModelManager`/`ModelCli` vào cache `~/.cache/devhubai/models` (hoặc ghi đè
@@ -85,23 +93,19 @@ Lưu ý:
 ## 4. Sau khi release
 
 Verify trên [central.sonatype.com](https://central.sonatype.com) bằng tìm
-`vn.io.devhub`, sau đó dự án nội bộ chỉ cần khai báo:
+`vn.io.devhub`, sau đó mọi dự án chỉ cần khai báo **MỘT dependency**:
 
 ```xml
 <dependency>
   <groupId>vn.io.devhub</groupId>
-  <artifactId>devhubai-core</artifactId>
+  <artifactId>devhubai</artifactId>
   <version>0.1.0</version>
-</dependency>
-
-<!-- Natives cho platform chạy (hoặc để trống — SDK tự tải jar natives lần đầu chạy) -->
-<dependency>
-  <groupId>vn.io.devhub</groupId>
-  <artifactId>devhubai-natives-linux-x86_64</artifactId>
-  <version>0.1.0</version>
-  <scope>runtime</scope>
 </dependency>
 ```
+
+Chạy lần đầu: loader tự tải native đúng platform từ Central vào
+`~/.cache/devhubai/native/0.1.0` rồi nạp — không cần chọn OS, không cần dep phụ.
+Máy không có mạng: thêm `devhubai-natives-{platform}` scope `runtime`.
 
 Native `libqwen_rs_core` build riêng từ `rust-core/` (artifact Java không đóng
 gói .so — vá lỗi engine không phải phát hành lại SDK Java).

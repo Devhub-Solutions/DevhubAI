@@ -28,10 +28,13 @@ import java.util.jar.JarFile;
  *       môi trường {@code QRS_LIB_PATH} (dev/CI tự build Rust);</li>
  *   <li><b>Bundled trong classpath</b> — resource
  *       {@code native/qwen-rs-core/{platform}/{tên-lib}} (có trong artifact
- *       {@code devhubai-natives-{platform}} — thêm 1 dependency là chạy offline);</li>
- *   <li><b>Tự tải từ Maven Central</b> — tải {@code vn.io.devhub:devhubai-natives-{platform}}
- *       đúng phiên bản SDK về cache cục bộ, bung ra rồi nạp (mặc định bật, tắt
- *       bằng {@code -Ddevhubai.natives.download=false});</li>
+ *       {@code devhubai-natives-{platform}} — chế độ offline, thêm 1 dep
+ *       scope runtime là chạy không cần mạng);</li>
+ *   <li><b>Tự tải từ Maven Central</b> — MẶC ĐỊNH cho người dùng chỉ thêm
+ *       dependency {@code vn.io.devhub:devhubai}: loader tự tải
+ *       {@code vn.io.devhub:devhubai-natives-{platform}} đúng phiên bản SDK về
+ *       cache cục bộ, bung ra rồi nạp (tắt bằng
+ *       {@code -Ddevhubai.natives.download=false});</li>
  *   <li><b>System.loadLibrary</b> — fallback cũ (lib nằm trong java.library.path).</li>
  * </ol>
  *
@@ -166,20 +169,23 @@ public final class NativeLibLoader {
                   tải tự động: %s
                   System.loadLibrary: %s
 
-                Cách xử lý (chọn một):
-                  1) Thêm dependency đúng platform:
+                Với dependency chuẩn vn.io.devhub:devhubai, native được tải TỰ ĐỘNG
+                lần đầu chạy. Cách xử lý (chọn một):
+                  1) Kiểm tra mạng/proxy rồi chạy lại — native (~90 MB) được tải về
+                     cache một lần duy nhất: ~/.cache/devhubai/native/%s
+                  2) Máy không có mạng (offline): thêm natives jar vào classpath:
                        <dependency>
                          <groupId>vn.io.devhub</groupId>
                          <artifactId>devhubai-natives-%s</artifactId>
                          <version>%s</version>
+                         <scope>runtime</scope>
                        </dependency>
-                  2) Cho phép tải tự động lần đầu chạy (mặc định bật — kiểm tra mạng/proxy).
+                     (hoặc tải jar thủ công rồi đặt -Ddevhubai.natives.repo=<mirror>)
                   3) Tự build Rust core và chỉ đường dẫn:
-                       export QRS_LIB_PATH=rust-core/target/release/%s
-                  4) Máy không có mạng: tải natives jar thủ công rồi đặt -Ddevhubai.natives.repo=<maven-mirror>."""
+                       export QRS_LIB_PATH=rust-core/target/release/%s"""
                 .formatted(platform(), System.getProperty("qwen.rust.library-path", "$QRS_LIB_PATH (chưa đặt)"),
                         bundledResourcePath(), url, osMessage == null ? "thất bại" : osMessage,
-                        platform(), sdkVersion(), libraryFileName());
+                        sdkVersion(), platform(), sdkVersion(), libraryFileName());
     }
 
     // ------------------------------------------------------------------

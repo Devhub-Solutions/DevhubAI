@@ -15,3 +15,6 @@ Cargo.lock.bak
 *.gguf
 .ci/
 .cpart-*
+
+# binary dựng sẵn dùng cục bộ, không commit
+bin_prebuilt_linux_x64.so

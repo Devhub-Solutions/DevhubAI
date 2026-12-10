@@ -28,5 +28,5 @@ echo "== [3/3] Java modules (cần JDK 22+, khuyến nghị JDK 25 LTS) =="
 echo
 echo "Hoàn tất. Chạy demo:"
 echo "  QRS_LIB_PATH=$RUST_DIR/target/release/libqwen_rs_core.so \\"
-echo "    java --enable-native-access=ALL-UNNAMED -cp \"$JAVA_DIR/devhubai-examples/target/classes:$JAVA_DIR/devhubai-core/target/classes\" \\"
+echo "    java --enable-native-access=ALL-UNNAMED -cp \"$ROOT/examples/target/classes:$JAVA_DIR/devhubai/target/classes\" \\"
 echo "    vn.io.devhub.qwen.examples.QwenCli --lib $RUST_DIR/target/release/libqwen_rs_core.so --model stub:cli"

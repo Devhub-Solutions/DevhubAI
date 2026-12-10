@@ -41,7 +41,7 @@ JsonUtilTest           : Tests run: 6,  Failures: 0, Errors: 0
 EngineStatsTest        : Tests run: 2,  Failures: 0, Errors: 0
 ConfigJsonTest         : Tests run: 5,  Failures: 0, Errors: 0
 SpiDiscoveryTest       : Tests run: 2,  Failures: 0, Errors: 0
-devhubai-core total    : Tests run: 33, Failures: 0, Errors: 0
+devhubai total    : Tests run: 33, Failures: 0, Errors: 0
 StarterAutoConfigTest  : Tests run: 3,  Failures: 0, Errors: 0   (Spring context chạy với lib thật)
 BUILD SUCCESS
 ```
@@ -105,7 +105,7 @@ $ cargo test                          → 47 passed; 0 failed   (không feature)
 $ cargo test --release --features mistralrs
                                       → 49 passed; 0 failed   (gồm 2 test engine mistralrs)
 $ mvn test (QRS_LIB_PATH = cdylib thật)
-  devhubai-core: 35 passed (gồm 2 test stop mới) | starter: 3 passed
+  devhubai: 35 passed (gồm 2 test stop mới) | starter: 3 passed
 Tổng: 49 + 38 = 87 test pass
 ```
 
@@ -191,7 +191,7 @@ Ngưỡng reserve auto lấy từ số đo thật vòng 2: 1.7B (file 1,28 GB �
 ```
 $ cargo test                          → 47 passed; 0 failed
 $ mvn test (QRS_LIB_PATH = .so release vừa build)
-  devhubai-core: 52 passed (thêm 17 test gate: MemoryGateTest 11 + MemoryGateOptionsTest 6)
+  devhubai: 52 passed (thêm 17 test gate: MemoryGateTest 11 + MemoryGateOptionsTest 6)
   spring-boot-starter: 3 passed
 Tổng: 47 + 55 = 102 test pass
 ```

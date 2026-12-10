@@ -4,20 +4,26 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <parent>
-    <groupId>vn.io.devhub</groupId>
-    <artifactId>devhubai-parent</artifactId>
-    <version>0.1.0</version>
-  </parent>
-
+  <!-- Module demo NGOÀI reactor publish: dùng như người dùng cuối — thêm
+       vn.io.devhub:devhubai rồi chạy. Không bao giờ được deploy lên Central. -->
+  <groupId>vn.io.devhub</groupId>
   <artifactId>devhubai-examples</artifactId>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
+
   <name>devhubai-examples</name>
-  <description>CLI + benchmark harness chạy trên devhubai-core (không cần Spring)</description>
+  <description>CLI + benchmark harness chạy trên devhubai (QwenCli, QwenBench, ModelCli, QwenFfiOverhead)</description>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>25</maven.compiler.release>
+  </properties>
 
   <dependencies>
     <dependency>
       <groupId>vn.io.devhub</groupId>
-      <artifactId>devhubai-core</artifactId>
+      <artifactId>devhubai</artifactId>
+      <version>0.1.0</version>
     </dependency>
   </dependencies>
 

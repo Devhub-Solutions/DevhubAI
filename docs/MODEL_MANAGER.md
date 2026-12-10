@@ -176,7 +176,7 @@ qwen:
 
 ## 9. Kết quả kiểm thử đợt 3
 
-- `mvn test` (devhubai-core): **60/60 pass** — gồm 22 test mới của package
+- `mvn test` (devhubai): **60/60 pass** — gồm 22 test mới của package
   `model` (HTTP server cục bộ: lazy-skip, resume, checksum lệch, retry,
   size lệch, delete/reDownload/verify, runtime switch/lazy/fail-safe).
 - E2E thật (sau khi build `--features mistralrs`): `ModelCli list` nhận

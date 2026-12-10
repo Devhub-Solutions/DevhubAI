@@ -110,7 +110,7 @@ Rust — đã ghi trong `ErrorCodes`).
 ## 7. Test & bằng chứng
 
 - Pure JVM (engine giả + probe giả, không cần native):
-  `devhubai-core/src/test/java/com/devhubai/ffm/gate/` — 17 test:
+  `java/devhubai/src/test/java/vn/io/devhub/qwen/gate/` — 17 test:
   thiếu RAM từ chối sạch (không đụng native), slot giữ đến `close()`, load lỗi
   trả slot ngay, run tuần tự theo `max-runs`, hàng đợi chờ RAM nhả, nạp đè kiểm
   RAM, lenient, passthrough, phân loại mã lỗi, mốc reserve auto, validate builder.

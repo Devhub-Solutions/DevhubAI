@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>vn.io.devhub</groupId>
+    <artifactId>devhubai-parent</artifactId>
+    <version>0.1.0</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <!-- THE một artifact người dùng cần: vn.io.devhub:devhubai -->
+  <artifactId>devhubai</artifactId>
+  <name>devhubai</name>
+  <description>DevhubAI SDK — một dependency duy nhất: FFM binding + SPI + memory gate +
+    model manager + Spring Boot 3 auto-config (optional, không ép dùng Spring).
+    Native Rust libqwen_rs_core KHÔNG nằm trong jar: NativeLibLoader tự nạp theo
+    thứ tự QRS_LIB_PATH → bundled classpath (natives jar) → tự tải từ Maven Central
+    lần đầu chạy → System.loadLibrary.</description>
+
+  <dependencies>
+    <!-- Spring Boot auto-config nhúng trong jar chính (mẫu FlowSQL): mọi class
+         spring/ chỉ được JVM nạp khi Spring Boot có trên classpath, nên người
+         dùng thuần Java không bị ảnh hưởng. optional=true để KHÔNG kéo Spring
+         về cho người dùng không dùng Spring. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-autoconfigure</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <!-- Actuator optional: chỉ để expose QwenEngineHealthIndicator -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-actuator</artifactId>
+      <optional>true</optional>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- AssertJ CHỈ cho test (version quản bởi spring-boot-dependencies BOM) -->
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Jackson CHỈ dùng trong test để kiểm chứng JSON do JsonUtil tự viết -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <!-- Chỉ file phiên bản được filter ${project.version}; giữ nguyên resource khác -->
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>devhubai/version.properties</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>devhubai/version.properties</exclude>
+        </excludes>
+      </resource>
+    </resources>
+  </build>
+</project>

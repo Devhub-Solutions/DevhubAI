@@ -94,5 +94,10 @@ jobs:
         run: mvn -B test --file java/pom.xml
         env:
           QRS_LIB_PATH: ${{ github.workspace }}/rust-core/target/release/${{ matrix.lib }}
+      - name: Examples compile như người dùng cuối (ngoài reactor)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          mvn -B install -DskipTests --file java/pom.xml
+          mvn -B verify -DskipTests --file examples/pom.xml
       - name: Cross-language conformance (golden) đã nằm trong mvn test
         run: echo "RustCoreInferenceTest.generateMatchesRustGoldenByteForByte là test conformance."

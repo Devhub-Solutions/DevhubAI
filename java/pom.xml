@@ -10,7 +10,7 @@
   <packaging>pom</packaging>
 
   <name>devhubai-parent</name>
-  <description>DevHub AI SDK (devhubai): Java FFM (JEP 454, JDK 25) SPI gọi Rust core chạy Qwen3 qua mistral.rs — kèm memory gate và model manager</description>
+  <description>DevHub AI SDK (devhubai): Java FFM (JEP 454, JDK 25) gọi Rust core chạy Qwen3 qua mistral.rs — 1 dependency duy nhất, kèm memory gate, model manager và Spring Boot 3 auto-config</description>
   <url>https://devhub.io.vn</url>
 
   <licenses>
@@ -29,10 +29,11 @@
     </developer>
   </developers>
 
+  <!-- Mẫu FlowSQL: người dùng chỉ thêm ĐÚNG 1 dependency vn.io.devhub:devhubai —
+       Spring auto-config nằm trong cùng jar (optional), native 5 platform nằm ở
+       devhubai-natives-* (artifact nội bộ cho NativeLibLoader tự tải lần đầu chạy). -->
   <modules>
-    <module>devhubai-core</module>
-    <module>devhubai-spring-boot-starter</module>
-    <module>devhubai-examples</module>
+    <module>devhubai</module>
     <module>devhubai-natives</module>
   </modules>
 
@@ -69,7 +70,7 @@
       </dependency>
       <dependency>
         <groupId>vn.io.devhub</groupId>
-        <artifactId>devhubai-core</artifactId>
+        <artifactId>devhubai</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

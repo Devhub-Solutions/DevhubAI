@@ -8,12 +8,12 @@ CP="$ROOT/java/devhubai-examples/target/classes:$ROOT/java/devhubai-core/target/
 
 echo "== FFI overhead (qrs_noop + generate round-trip) =="
 "$JDK/bin/java" --enable-native-access=ALL-UNNAMED -cp "$CP" \
-  com.devhub.io.vn.qwen.examples.QwenFfiOverhead --lib "$LIB" --iterations 5000000
+  vn.io.devhub.qwen.examples.QwenFfiOverhead --lib "$LIB" --iterations 5000000
 
 echo
 echo "== Smoke bench reference engine (không dùng cho báo cáo hiệu năng) =="
 "$JDK/bin/java" --enable-native-access=ALL-UNNAMED -cp "$CP" \
-  com.devhub.io.vn.qwen.examples.QwenBench \
+  vn.io.devhub.qwen.examples.QwenBench \
   --lib "$LIB" --model stub:bench --engine reference \
   --prompts "$ROOT/bench/prompts.txt" --runs 2 --max-tokens 16 \
   --csv "$ROOT/bench/results/bench_reference_smoke.csv"
