@@ -60,7 +60,7 @@ impl Lcg {
     fn next_u64(&mut self) -> u64 {
         self.0 = self
             .0
-            .wrapping_mul(6364_1362_2384_6793_005)
+            .wrapping_mul(636_4136_2238_4679_3005)
             .wrapping_add(1442_6950_4088_8896_3407);
         self.0
     }
@@ -233,6 +233,9 @@ impl ReferenceEngine {
         // Prefill mô phỏng theo batch lớn (openset-llm): prompt càng dài, TTFT càng lớn.
         let prefill_chunks =
             (prompt_tokens.max(1) as u32).div_ceil(self.cfg.prefill_batch.max(1));
+        // Hệ số prefill cố tình = 0 cho tới khi benchmark thật xác định hệ số (DEF-02);
+        // giữ công thức để bật hệ số không phải đổi cấu trúc.
+        #[allow(clippy::erasing_op)]
         let ttft = Duration::from_millis(
             self.cfg.sim.ttft_ms.saturating_add(prefill_chunks as u64 * 0),
         );

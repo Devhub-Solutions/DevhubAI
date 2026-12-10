@@ -12,6 +12,12 @@
 //!
 //! Mọi entry point: set_ok() đầu tiên → `ffi_guard` (chặn panic) → map lỗi vào TLS.
 
+// C ABI v1: MỌI entry point nhận raw pointer từ Java FFM (handle, buf, cb, ptr/len).
+// Rust không thể chứng minh an toàn cho pointer do caller khác ngôn ngữ cấp — hợp đồng
+// sở hữu/độ dài được ghi chép trong docs/ABI-SPI.md và tự thi hành bằng ffi_guard +
+// kiểm null/UTF-8/edge. Allow có chủ đích cho lint signature (không phải loạn deref).
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;

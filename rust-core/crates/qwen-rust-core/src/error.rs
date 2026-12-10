@@ -4,6 +4,10 @@
 //! khi trả mã lỗi về*. Java đọc lại bằng `qrs_last_error` / `qrs_last_error_code`
 //! **trên cùng thread ngay sau lời gọi lỗi**.
 
+// qrs_last_error*/set_error ghi vào `*mut c_char`/`buf` của caller Java — hợp đồng C ABI
+// (xem docs/ABI-SPI.md), không thể đánh dấu unsafe ở signature mà không phá FFI.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use std::cell::RefCell;
 use std::ffi::CString;
 
@@ -77,7 +81,9 @@ struct ThreadError {
 }
 
 thread_local! {
-    static LAST_ERROR: RefCell<ThreadError> = RefCell::new(ThreadError { code: codes::OK, message: None });
+    static LAST_ERROR: RefCell<ThreadError> = const {
+        RefCell::new(ThreadError { code: codes::OK, message: None })
+    };
 }
 
 /// Ghi lỗi vào TLS của thread hiện tại. Chuỗi bị cắt ở `MAX_MESSAGE_LEN` ký tự.
