@@ -94,38 +94,58 @@ public final class SystemMemory implements MemoryProbe {
     private static Long macAvailableBytes() {
         try {
             Process p = new ProcessBuilder("/usr/bin/vm_stat").redirectErrorStream(true).start();
-            long pageSize = 4096;
-            long free = -1, speculative = 0, purgeable = 0;
+            StringBuilder out = new StringBuilder(2048);
             try (var r = new java.io.BufferedReader(
                     new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
-                    if (line.startsWith("Mach Virtual Memory Statistics")) {
-                        // "Mach Virtual Memory Statistics (page size of 16384 bytes)"
-                        var m = java.util.regex.Pattern
-                                .compile("page size of (\\d+) bytes").matcher(line);
-                        if (m.find()) {
-                            pageSize = Long.parseLong(m.group(1));
-                        }
-                    } else if (line.startsWith("Pages free:")) {
-                        free = parsePages(line);
-                    } else if (line.startsWith("Pages speculative:")) {
-                        speculative = parsePages(line);
-                    } else if (line.startsWith("Pages purgeable:")) {
-                        purgeable = parsePages(line);
-                    }
+                    out.append(line).append('\n');
                 }
             }
             boolean finished = p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
-            if (finished && free >= 0) {
-                return (free + speculative + purgeable) * pageSize;
+            if (!finished) {
+                p.destroyForcibly();
+                return null;
             }
+            long bytes = estimateFromVmStat(out.toString());
+            return bytes >= 0 ? bytes : null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return null;
         } catch (Exception ignored) {
-            // rơi xuống nguồn kế tiếp
+            return null; // rơi xuống nguồn kế tiếp
         }
-        return null;
+    }
+
+    /**
+     * Parse output của {@code vm_stat} → bytes khả dụng
+     * (free + speculative + purgeable) × page size. Trả {@code -1} nếu output
+     * không đúng định dạng. Package-private để unit test không cần máy Mac.
+     */
+    static long estimateFromVmStat(String vmStatOutput) {
+        long pageSize = 4096; // mặc định Intel; M-series ghi rõ trong header (16 KiB)
+        long free = -1, speculative = 0, purgeable = 0;
+        try {
+            for (String line : vmStatOutput.split("\\R")) {
+                if (line.startsWith("Mach Virtual Memory Statistics")) {
+                    // "Mach Virtual Memory Statistics (page size of 16384 bytes)"
+                    var m = java.util.regex.Pattern
+                            .compile("page size of (\\d+) bytes").matcher(line);
+                    if (m.find()) {
+                        pageSize = Long.parseLong(m.group(1));
+                    }
+                } else if (line.startsWith("Pages free:")) {
+                    free = parsePages(line);
+                } else if (line.startsWith("Pages speculative:")) {
+                    speculative = parsePages(line);
+                } else if (line.startsWith("Pages purgeable:")) {
+                    purgeable = parsePages(line);
+                }
+            }
+        } catch (RuntimeException e) {
+            return -1;
+        }
+        return free >= 0 ? (free + speculative + purgeable) * pageSize : -1;
     }
 
     /** "Pages free:        123456." → 123456 */

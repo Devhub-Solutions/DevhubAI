@@ -44,7 +44,13 @@ class StarterAutoConfigTest {
                         "qwen.rust.engine=reference",
                         "qwen.rust.model-path=stub:starter",
                         "qwen.rust.sim-ttft-ms=0",
-                        "qwen.rust.sim-token-delay-ms=0"
+                        "qwen.rust.sim-token-delay-ms=0",
+                        // Ngưỡng gate = 0: test KHÔNG phụ thuộc RAM host (runner CI
+                        // macOS báo available rất thấp). Gate vẫn chạy qua đúng
+                        // code path — luật RAM thật được test trong MemoryGateTest
+                        // bằng FakeProbe (deterministic, không lệch host).
+                        "qwen.rust.gate.reserve-mb=0",
+                        "qwen.rust.gate.min-free-run-mb=0"
                 )
                 // Bean QwenRustCore được tạo bởi auto-config; để test dùng env var:
                 .run(context -> {
