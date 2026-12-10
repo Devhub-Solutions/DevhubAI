@@ -1,0 +1,147 @@
+name: release
+
+# Build native cho 5 platform (linux x64/arm64, mac x64/arm64, win x64) →
+# đóng gói vào artifact devhubai-natives-* → ký GPG → upload bundle lên
+# Maven Central Portal (USER_MANAGED: bấm "Publish" trên UI sau khi kiểm tra).
+#
+# Lưu ý: macOS Intel (x86_64-apple-darwin) cross-compile trên runner macos-15
+# (arm64) vì runner macos-13 đã bị GitHub retire — Apple SDK trên runner arm
+# hỗ trợ build cả hai slice, native sinh ra chạy được trên Intel Mac thật.
+#
+# Chạy: push tag v* (tag phải khớp <version> trong java/pom.xml),
+# hoặc workflow_dispatch để thử pipeline (không cần tag).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  natives:
+    name: Native ${{ matrix.platform }} (mistral.rs)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            lib: libqwen_rs_core.so
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            lib: libqwen_rs_core.so
+          - platform: macos-x86_64
+            os: macos-15
+            target: x86_64-apple-darwin   # cross-compile cho Intel Mac
+            lib: libqwen_rs_core.dylib
+          - platform: macos-aarch64
+            os: macos-15
+            target: aarch64-apple-darwin
+            lib: libqwen_rs_core.dylib
+          - platform: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            lib: qwen_rs_core.dll
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # Cache cargo registry/target — lần đầu ~15-30 phút, lần sau vài phút
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: ${{ matrix.platform }}-${{ matrix.target }}
+      - name: Build cdylib với engine mistral.rs
+        run: cargo build --release --features mistralrs --manifest-path rust-core/Cargo.toml --target ${{ matrix.target }}
+      - name: Kiểm tra file native đã sinh
+        shell: bash
+        run: |
+          test -s "rust-core/target/${{ matrix.target }}/release/${{ matrix.lib }}" || {
+            echo "Thiếu rust-core/target/${{ matrix.target }}/release/${{ matrix.lib }}"; exit 1; }
+      - name: Upload native artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: natives-${{ matrix.platform }}
+          path: rust-core/target/${{ matrix.target }}/release/${{ matrix.lib }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish lên Maven Central
+    needs: natives
+    runs-on: ubuntu-latest
+    env:
+      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Tải toàn bộ native artifact từ matrix
+        uses: actions/download-artifact@v4
+        with:
+          pattern: natives-*
+          path: download-natives
+
+      - name: Đặt native vào đúng module devhubai-natives-*
+        shell: bash
+        run: |
+          set -e
+          declare -A LIBS=(
+            [linux-x86_64]=libqwen_rs_core.so
+            [linux-aarch64]=libqwen_rs_core.so
+            [macos-x86_64]=libqwen_rs_core.dylib
+            [macos-aarch64]=libqwen_rs_core.dylib
+            [windows-x86_64]=qwen_rs_core.dll
+          )
+          for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64; do
+            lib="${LIBS[$platform]}"
+            src="download-natives/natives-$platform/$lib"
+            dst="java/devhubai-natives/devhubai-natives-$platform/native/$lib"
+            test -s "$src" || { echo "Thiếu $src — matrix không đủ platform"; exit 1; }
+            mkdir -p "$(dirname "$dst")"
+            cp "$src" "$dst"
+            echo "$platform: $(du -h "$dst" | cut -f1)"
+          done
+
+      - name: Import GPG key CI
+        shell: bash
+        run: |
+          set -e
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --list-keys --with-colons | grep '^pub' | head -3
+
+      - name: Ghi settings.xml với token Central Portal
+        shell: bash
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>central</id>
+                <username>${env.MAVEN_CENTRAL_USERNAME}</username>
+                <password>${env.MAVEN_CENTRAL_PASSWORD}</password>
+              </server>
+            </servers>
+          </settings>
+          XML
+
+      # Native đã được build riêng nên bỏ qua test (CI đã chạy đầy đủ trên 5 OS)
+      - name: Deploy (sources + javadoc + GPG + bundle lên Central Portal)
+        run: mvn -B -Pcentral -DskipTests deploy --file java/pom.xml
+
+      - name: Tóm tắt
+        if: always()
+        run: |
+          echo "Bundle đã upload lên Central Portal (autoPublish=false)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Bước tiếp theo: mở https://central.sonatype.com → Publish → chọn bundle → bấm Publish." >> "$GITHUB_STEP_SUMMARY"
+          echo "Namespace phải được xác minh (vn.io.devhub) trước khi bấm Publish." >> "$GITHUB_STEP_SUMMARY"

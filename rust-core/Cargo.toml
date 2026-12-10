@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/qwen-rust-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+# Profile "edge": chủ đích cho máy ít RAM (2-8 GB, CPU edge) — chính thức hoá
+# cấu hình đã dùng để xác minh DEF-01 (LTO off + codegen-units cao giúp rustc
+# không vượt RAM khi compile mistral.rs; opt-level=2 đủ tốc cho CPU inference).
+# Máy build mạnh (RAM ≥ 16GB) muốn tối đa hiệu năng có thể ghi đè bằng biến
+# môi trường, VD: CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_LTO=thin
+# CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 cargo build --release
+[profile.release]
+opt-level = 2
+lto = "off"
+codegen-units = 16
+
+# Profile dev/test: tắt debuginfo để giảm dung lượng target/ và RAM khi link
+# trên máy edge (thay vì debug = 3 mặc định; vẫn có backtrace line-table).
+[profile.dev]
+debug = "line-tables-only"
+
+# Profile cho cross-language benchmark (FFI overhead, throughput)
+[profile.bench]
+inherits = "release"

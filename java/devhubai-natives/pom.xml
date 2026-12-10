@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>vn.io.devhub</groupId>
+    <artifactId>devhubai-parent</artifactId>
+    <version>0.1.0</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>devhubai-natives</artifactId>
+  <packaging>pom</packaging>
+  <name>devhubai-natives</name>
+  <description>Nhóm artifact native devhubai: mỗi platform một jar (được CI build từ Rust core, người dùng chỉ cần thêm dependency đúng platform — NativeLibLoader cũng tự tải khi thiếu)</description>
+
+  <modules>
+    <module>devhubai-natives-linux-x86_64</module>
+    <module>devhubai-natives-linux-aarch64</module>
+    <module>devhubai-natives-macos-x86_64</module>
+    <module>devhubai-natives-macos-aarch64</module>
+    <module>devhubai-natives-windows-x86_64</module>
+  </modules>
+</project>

@@ -1,0 +1,12 @@
+# Benchmark prompts — tiếng Việt + tiếng Anh trộn, kích thước tăng dần (token ~)
+# Mỗi dòng = 1 prompt; dòng bắt đầu # bị bỏ qua.
+Xin chào, hãy giới thiệu bản thân trong một câu.
+Liệt kê 5 lý do nên dùng Java FFM để chạy model LLM trên CPU edge.
+Viết một hàm Java kiểm tra số nguyên tố, có chú thích.
+So sánh GGUF Q4_K_M và Q6_K cho model 0.6B: khi nào chọn cái nào?
+Explain speculative decoding in three short sentences for a Java architect.
+Thiết kế REST API cho chatbot tiếng Việt: liệt kê các endpoint chính.
+Trình bày ưu nhược điểm của paged attention khi chạy nhiều session song song.
+Viết unit test JUnit cho hàm chuẩn hoá chuỗi tiếng Việt có dấu.
+Điểm khác biệt giữa Arena.ofShared và Arena.ofConfined trong java.lang.foreign?
+Tóm tắt kế hoạch go/no-go sau 15 ngày cho dự án inference on-device.

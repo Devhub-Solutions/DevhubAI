@@ -1,0 +1,17 @@
+# Build outputs (mọi module, mọi độ sâu — cả rust-core và các module Maven)
+**/target/
+
+# Native binaries — CI build Rust rồi đặt vào java/devhubai-natives/*/native/
+# (không commit binary; bản dev chỉ có README.txt placeholder)
+java/devhubai-natives/*/native/*.so
+java/devhubai-natives/*/native/*.dylib
+java/devhubai-natives/*/native/*.dll
+
+bench/results/*.csv
+.idea/
+*.iml
+.vscode/
+Cargo.lock.bak
+*.gguf
+.ci/
+.cpart-*

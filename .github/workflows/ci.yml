@@ -1,0 +1,100 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }} / ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+            clippy: true
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+            clippy: false
+          - os: macos-15          # Apple Silicon
+            arch: aarch64
+            clippy: false
+          - os: macos-15          # Intel Mac — runner macos-13 đã retire → cross-compile check
+            arch: x86_64 (cross)
+            clippy: false
+            cross: x86_64-apple-darwin
+          - os: windows-latest
+            arch: x86_64
+            clippy: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: ${{ matrix.clippy && 'clippy' || '' }}
+          targets: ${{ matrix.cross || '' }}
+      - name: Test (reference engine — nhanh, chạy mọi OS)
+        if: !matrix.cross
+        run: cargo test --manifest-path rust-core/Cargo.toml
+      - name: Cross-compile check cho Intel Mac (x86_64-apple-darwin)
+        if: matrix.cross
+        run: cargo build --manifest-path rust-core/Cargo.toml --target ${{ matrix.cross }}
+      - name: Clippy (reference engine)
+        if: matrix.clippy
+        run: cargo clippy --manifest-path rust-core/Cargo.toml -- -D warnings
+
+  rust-mistralrs:
+    name: Rust mistralrs engine (linux x86-64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Cache registry/target — build mistral.rs ~10-20 phút lần đầu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+      - name: Test (feature mistralrs — compile thật engine)
+        run: cargo test --manifest-path rust-core/Cargo.toml --features mistralrs
+
+  java:
+    name: Java FFM (JDK ${{ matrix.jdk }}, ${{ matrix.os }})
+    needs: rust
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            jdk: '25'
+            lib: libqwen_rs_core.so
+          - os: ubuntu-latest
+            jdk: '22'
+            lib: libqwen_rs_core.so
+          - os: ubuntu-24.04-arm
+            jdk: '25'
+            lib: libqwen_rs_core.so
+          - os: macos-15
+            jdk: '25'
+            lib: libqwen_rs_core.dylib
+          # macOS Intel không chạy được native x86_64 trên runner arm — native Intel
+          # được đảm bảo bằng cross-compile check ở job rust và release.yml
+          - os: windows-latest
+            jdk: '25'
+            lib: qwen_rs_core.dll
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jdk }}
+      - name: Build Rust cdylib (reference engine)
+        run: cargo build --release --manifest-path rust-core/Cargo.toml
+      - name: Maven test với thư viện thật
+        run: mvn -B test --file java/pom.xml
+        env:
+          QRS_LIB_PATH: ${{ github.workspace }}/rust-core/target/release/${{ matrix.lib }}
+      - name: Cross-language conformance (golden) đã nằm trong mvn test
+        run: echo "RustCoreInferenceTest.generateMatchesRustGoldenByteForByte là test conformance."

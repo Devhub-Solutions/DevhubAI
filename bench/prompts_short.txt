@@ -1,0 +1,4 @@
+# Bench ngắn cho sandbox (3 prompts)
+Trình bày ngắn gọn kiến trúc Java FFM.
+Viết một hàm Rust đọc file văn bản.
+Giải thích paged attention trong 3 câu.
