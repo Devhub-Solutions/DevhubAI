@@ -2,11 +2,11 @@ package vn.io.devhub.qwen.rust;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -22,9 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Thiếu lib native (chưa build Rust) → SKIP, không fail.</p>
  */
 class NativeLibBundledTest {
-
-    @TempDir
-    Path tmp;
 
     static Path realLib;
 
@@ -59,18 +56,24 @@ class NativeLibBundledTest {
 
     @Test
     void loaderResolvesBundledNativeFromJarAndLoadsIt() throws Exception {
-        String entry = NativeLibLoader.bundledResourcePath();
-        Path jar = tmp.resolve("devhubai-native-bundle-" + NativeLibLoader.platform() + ".jar");
-        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
-            out.putNextEntry(new JarEntry(entry));
-            Files.copy(realLib, out);
-            out.closeEntry();
-        }
-
-        // Cache tách riêng cho test — không đụng cache người dùng
-        Path cache = tmp.resolve("native-cache");
-        System.setProperty("devhubai.native.dir", cache.toString());
+        // KHÔNG dùng @TempDir: native được nạp qua libraryLookup với Arena.global()
+        // (design "sống bằng tiến trình" — không unload) → trên Windows file DLL
+        // bị khóa đến hết tiến trình, JUnit sẽ fail khi xóa temp. Quản lý thư mục
+        // tạm riêng, xóa best-effort (Windows sẽ bỏ lại file đang map — vô hại).
+        Path root = Files.createTempDirectory("devhubai-bundled-test");
         try {
+            String entry = NativeLibLoader.bundledResourcePath();
+            Path jar = root.resolve("devhubai-native-bundle-" + NativeLibLoader.platform() + ".jar");
+            try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+                out.putNextEntry(new JarEntry(entry));
+                Files.copy(realLib, out);
+                out.closeEntry();
+            }
+
+            // Cache tách riêng cho test — không đụng cache người dùng
+            Path cache = root.resolve("native-cache");
+            System.setProperty("devhubai.native.dir", cache.toString());
+
             Path resolved = NativeLibLoader.locateBundledInJar(jar);
             assertThat(resolved).isNotNull();
             assertThat(resolved.getFileName().toString()).isEqualTo(NativeLibLoader.libraryFileName());
@@ -87,6 +90,22 @@ class NativeLibBundledTest {
             }
         } finally {
             System.clearProperty("devhubai.native.dir");
+            deleteRecursivelyBestEffort(root);
+        }
+    }
+
+    /** Xóa đệ quy, bỏ qua file không xóa được (Windows: DLL đang map). */
+    private static void deleteRecursivelyBestEffort(Path root) {
+        try (var stream = Files.walk(root)) {
+            stream.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (Exception ignored) {
+                    // file bị khóa trên Windows — bỏ lại trong temp của runner
+                }
+            });
+        } catch (Exception ignored) {
+            // không đọc được cây thư mục — bỏ qua
         }
     }
 }
