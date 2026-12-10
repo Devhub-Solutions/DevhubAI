@@ -94,6 +94,19 @@ public final class MemoryGate {
         return SHARED_SLOT[0];
     }
 
+    /**
+     * Xoá gate dùng chung để test class tiếp theo cấu hình lại từ đầu.
+     *
+     * <p><b>Chỉ dành cho test</b> (JVM gộp nhiều module test: các test class chạy
+     * chung một surefire JVM nên {@code first-write-wins} của production khiến
+     * cấu hình ngưỡng riêng của một test class bị bỏ qua nếu gate đã được init
+     * bởi test class khác chạy trước). KHÔNG dùng trong code production —
+     * semantic first-write-wins là chủ đích.</p>
+     */
+    public static synchronized void resetSharedForTesting() {
+        SHARED_SLOT[0] = null;
+    }
+
     /** Instance riêng cho test (probe giả) hoặc trường hợp cần gate tách bạch. */
     public static MemoryGate create(MemoryGateOptions options, MemoryProbe probe) {
         return new MemoryGate(options, probe);

@@ -96,7 +96,9 @@ public class QwenRustAutoConfiguration {
 
         String modelPath = resolveModelPath(props, modelManager);
         if (modelPath != null && !modelPath.isBlank()) {
-            engine.loadModel(Path.of(modelPath.trim()));
+            // loadModel(String): "stub:*" KHÔNG phải đường dẫn thật — không được bọc
+            // Path.of() vì Windows ném InvalidPathException với ký tự ':'
+            engine.loadModel(modelPath.trim());
         }
         return engine;
     }

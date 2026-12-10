@@ -32,6 +32,11 @@ class StarterAutoConfigTest {
         if (libAvailable) {
             core = QwenRustCore.load(Path.of(env.trim()));
         }
+        // JVM gộp: MemoryGate.shared() có thể đã được init (reserve mặc định 512MB)
+        // bởi test class khác chạy trước (SpiDiscovery/QwenRuntime…) — first-write-wins
+        // sẽ bỏ qua ngưỡng 0 của test này → runner macOS available thấp sẽ fail ERR_MEM_GATE.
+        // Reset để configureShared(ngưỡng 0) dưới đây có hiệu lực (test-only).
+        vn.io.devhub.qwen.gate.MemoryGate.resetSharedForTesting();
         org.junit.jupiter.api.Assumptions.assumeTrue(libAvailable, "QRS_LIB_PATH thiếu — SKIP");
     }
 
