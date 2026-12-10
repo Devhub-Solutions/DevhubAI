@@ -10,6 +10,12 @@ name: release
 # tải asset devhubai-native-{platform} từ release v{version}, kiểm SHA-256
 # (checksum nhúng trong jar, sinh tại bước "Ghi checksum" dưới đây) rồi nạp.
 #
+# QUAN TRỌNG về glibc: native linux build trên ubuntu-22.04 (glibc 2.35) để chạy
+# được từ Debian 12 / Ubuntu 22.04 trở lên. KHÔNG dùng ubuntu-latest cho native
+# linux — 0.1.1 build trên ubuntu-26.04 (glibc 2.43) không dlopen được trên
+# Ubuntu 24.04 / Debian 13. Cache key có matrix.os để không tái dùng artifact
+# build trên runner glibc khác.
+#
 # Lưu ý: macOS Intel (x86_64-apple-darwin) cross-compile trên runner macos-15
 # (arm64) vì runner macos-13 đã bị GitHub retire — Apple SDK trên runner arm
 # hỗ trợ build cả hai slice, native sinh ra chạy được trên Intel Mac thật.
@@ -33,11 +39,11 @@ jobs:
       matrix:
         include:
           - platform: linux-x86_64
-            os: ubuntu-latest
+            os: ubuntu-22.04            # glibc 2.35 — pin cho tương thích LTS
             target: x86_64-unknown-linux-gnu
             lib: libqwen_rs_core.so
           - platform: linux-aarch64
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm        # glibc 2.35 — pin cho tương thích LTS
             target: aarch64-unknown-linux-gnu
             lib: libqwen_rs_core.so
           - platform: macos-x86_64
@@ -62,7 +68,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust-core
-          key: ${{ matrix.platform }}-${{ matrix.target }}
+          key: ${{ matrix.platform }}-${{ matrix.target }}-${{ matrix.os }}
       - name: Build cdylib với engine mistral.rs
         run: cargo build --release --features mistralrs --manifest-path rust-core/Cargo.toml --target ${{ matrix.target }}
       - name: Kiểm tra file native đã sinh

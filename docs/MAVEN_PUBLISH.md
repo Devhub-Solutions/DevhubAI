@@ -4,8 +4,8 @@ Tọa độ đã chốt của thư viện (chung mẫu FlowSQL — **người d�
 
 | Artifact | GAV | Vai trò |
 |---|---|---|
-| Parent (POM) | `vn.io.devhub:devhubai-parent:0.1.1` | pom cha — chỉ chứa metadata + profile `central` |
-| **SDK — dep duy nhất cho người dùng** | `vn.io.devhub:devhubai:0.1.1` | FFM binding + SPI + memory gate + model manager + Spring Boot 3 auto-config (optional) — jar ~100 KB |
+| Parent (POM) | `vn.io.devhub:devhubai-parent:0.1.2` | pom cha — chỉ chứa metadata + profile `central` |
+| **SDK — dep duy nhất cho người dùng** | `vn.io.devhub:devhubai:0.1.2` | FFM binding + SPI + memory gate + model manager + Spring Boot 3 auto-config (optional) — jar ~100 KB |
 
 **Native KHÔNG nằm trên Maven Central.** Cdylib mistral.rs nặng ~90 MB/platform —
 nhúng 5 platform vào bundle Central (~450 MB) sẽ đốt hạn mức Release Size tháng
@@ -49,8 +49,8 @@ Portal → bấm Publish** (workflow `.github/workflows/release.yml`).
 ## 1. Chạy pipeline
 
 ```bash
-# Tạo tag khớp version trong java/pom.xml (hiện là 0.1.1)
-git tag v0.1.1 && git push origin v0.1.1
+# Tạo tag khớp version trong java/pom.xml (hiện là 0.1.2)
+git tag v0.1.2 && git push origin v0.1.2
 ```
 
 Workflow `release` sẽ:
@@ -108,12 +108,12 @@ Verify trên [central.sonatype.com](https://central.sonatype.com) bằng tìm
 <dependency>
   <groupId>vn.io.devhub</groupId>
   <artifactId>devhubai</artifactId>
-  <version>0.1.1</version>
+  <version>0.1.2</version>
 </dependency>
 ```
 
 Chạy lần đầu: loader detect OS/arch → tải native đúng platform từ GitHub
-Release vào `~/.cache/devhubai/native/0.1.1` → kiểm SHA-256 → nạp. Không cần
+Release vào `~/.cache/devhubai/native/0.1.2` → kiểm SHA-256 → nạp. Không cần
 chọn OS, không cần dep phụ. Máy không có mạng: tải asset từ trang Releases
 về chép vào cache (đúng tên lib) hoặc đặt `QRS_LIB_PATH`.
 
@@ -148,7 +148,7 @@ workflow release).
 
 **Trạng thái:** `0.1.0` trên Central dùng được nhưng là **cấu trúc cũ**
 (`vn.io.devhub:devhubai-core:0.1.0` + natives). Bản **1 dependency**
-(`vn.io.devhub:devhubai`) phát hành dưới **0.1.1**.
+(`vn.io.devhub:devhubai`) phát hành dưới **0.1.2**.
 
 **Bài học / quy ước:**
 
@@ -161,14 +161,29 @@ workflow release).
 - Native đã PUBLISHED lên GitHub Release **không được thay nội dung** (checksum
   nhúng trong jar + SHA256SUMS sẽ lệch) — vá native thì bump version mới.
 
-**Kế hoạch release 0.1.1:**
+**Kế hoạch release 0.1.2:**
 
 ```bash
 # 1. Đảm bảo CI xanh trên main
-# 2. Tag khớp version trong java/pom.xml (0.1.1)
-git tag v0.1.1 && git push origin v0.1.1
-# 3. Workflow release: build 5 native → GitHub Release v0.1.1 + SHA256SUMS
-# 4. Deploy bundle ~2 MB lên Central Portal (nếu org còn bị chặn hạn mức đến
-#    01/01/2027 thì chạy lại sau ngày đó — bundle 2 MB nằm gọn trong hạn mức mới)
+# 2. Tag khớp version trong java/pom.xml (0.1.2)
+git tag v0.1.2 && git push origin v0.1.2
+# 3. Workflow release: build 5 native → GitHub Release v0.1.2 + SHA256SUMS
+# 4. Deploy bundle ~2 MB lên Central Portal
 # 5. Bấm Publish trên https://central.sonatype.com/publishing/deployments
+#    (hoặc POST /api/v1/publisher/publish?name=Deployment — auth Basic token)
 ```
+
+## 6. Bài học glibc — native linux PHẢI pin runner cũ (0.1.1 → 0.1.2)
+
+E2E người dùng cuối sau khi 0.1.1 PUBLISHED phát hiện: native
+`devhubai-native-linux-x86_64.so` build trên `ubuntu-latest` = **Ubuntu 26.04
+(glibc 2.43)** — `dlopen` thất bại trên Debian 13 (glibc 2.41), Ubuntu 24.04
+(2.39), Debian 12 (2.36)… với lỗi `GLIBC_2.43 not found`.
+
+Quy ước bắt buộc:
+
+- Native linux (x86_64 + aarch64) build trên **ubuntu-22.04 / ubuntu-22.04-arm**
+  (glibc 2.35) — chạy được từ Debian 12 / Ubuntu 22.04 trở lên;
+- Cache key Swatinem phải có `${{ matrix.os }}` — tránh tái dùng artifact build
+  trên runner glibc khác;
+- macOS/Windows không bị (SDK Apple cho target cũ, MSVC tự chứa runtime).

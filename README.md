@@ -210,15 +210,15 @@ chung mẫu với FlowSQL: **CHÍNH XÁC MỘT dependency cho mọi trường h�
 <dependency>
   <groupId>vn.io.devhub</groupId>
   <artifactId>devhubai</artifactId>
-  <version>0.1.1</version>
+  <version>0.1.2</version>
 </dependency>
 ```
 
-Gradle: `implementation("vn.io.devhub:devhubai:0.1.1")`
+Gradle: `implementation("vn.io.devhub:devhubai:0.1.2")`
 
 > Ghi chú: `0.1.0` hiện có trên Central là bản cấu trúc cũ
 > (`devhubai-core` + `devhubai-spring-boot-starter` riêng). Bản **1 dependency
-> chuẩn** dưới đây phát hành từ `0.1.1` (xem `docs/MAVEN_PUBLISH.md` mục 5).
+> chuẩn** dưới đây phát hành từ `0.1.2` (xem `docs/MAVEN_PUBLISH.md` mục 5).
 
 - **Thuần Java**: dùng SPI `QwenEngineProvider` / `QwenRustCore` / `QwenRuntime`
   — jar không kéo theo dependency runtime nào (Spring được đánh dấu `optional`,
@@ -241,12 +241,16 @@ CI build 5 platform rồi **upload lên GitHub Release `v{version}`** của
 
 | Asset trên GitHub Release | Runner CI | Native |
 |---|---|---|
-| `devhubai-native-linux-x86_64.so` | ubuntu-latest | libqwen_rs_core.so |
-| `devhubai-native-linux-aarch64.so` | ubuntu-24.04-arm | libqwen_rs_core.so |
+| `devhubai-native-linux-x86_64.so` | ubuntu-22.04 (glibc 2.35) | libqwen_rs_core.so |
+| `devhubai-native-linux-aarch64.so` | ubuntu-22.04-arm (glibc 2.35) | libqwen_rs_core.so |
 | `devhubai-native-macos-x86_64.dylib` | macos-15 (cross-compile Intel) | libqwen_rs_core.dylib |
 | `devhubai-native-macos-aarch64.dylib` | macos-15 (Apple Silicon) | libqwen_rs_core.dylib |
 | `devhubai-native-windows-x86_64.dll` | windows-latest | qwen_rs_core.dll |
 | `SHA256SUMS.txt` | ubuntu-latest | checksum chuẩn của cả 5 asset |
+
+> Native Linux build trên runner **ubuntu-22.04 (glibc 2.35)** — chạy được từ
+> Debian 12 / Ubuntu 22.04 trở lên. Native Linux 0.1.1 (build trên Ubuntu 26.04,
+> glibc 2.43) không nạp được trên Ubuntu 24.04/Debian 13 — dùng ≥ 0.1.2.
 
 `QwenRustCore.loadDefault()` (SPI, auto-config Spring, CLI) tự phân giải qua
 `NativeLibLoader` theo thứ tự:
