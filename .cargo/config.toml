@@ -1,0 +1,7 @@
+# Cấu hình cargo cho workspace rust-core (đặt ở repo root để CI/local đều đọc được).
+#
+# RUST_TEST_THREADS=1: các test ABI assert trên trạng thái toàn cục (Registry đếm
+# engine đang mở) — chạy song song sẽ racy khi test khác tạo/free engine xen giữa
+# (đã fail thật trên runner Linux nhiều core). Suite chạy serial chỉ mất thêm ~2s.
+[env]
+RUST_TEST_THREADS = "1"
