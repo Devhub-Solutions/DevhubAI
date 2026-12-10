@@ -17,7 +17,7 @@ final class FakeEngine implements QwenEngineSpi {
     final AtomicInteger streamCalls = new AtomicInteger();
     final AtomicInteger closeCalls = new AtomicInteger();
     volatile boolean loaded = false;
-    volatile Path lastLoadedPath;
+    volatile String lastLoadedRef;
 
     @Override public String name() { return "fake-engine"; }
     @Override public String version() { return "0.0-test"; }
@@ -25,9 +25,9 @@ final class FakeEngine implements QwenEngineSpi {
     @Override public int detectIsa() { return 0; }
 
     @Override
-    public void loadModel(Path modelPath) {
+    public void loadModel(String modelRef) {
         loadCalls.incrementAndGet();
-        lastLoadedPath = modelPath;
+        lastLoadedRef = modelRef;
         loaded = true;
     }
 

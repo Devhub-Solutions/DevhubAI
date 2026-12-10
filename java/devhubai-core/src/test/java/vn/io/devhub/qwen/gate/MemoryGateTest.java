@@ -62,7 +62,7 @@ class MemoryGateTest {
                         .reserveBytes(512L << 20).waitTimeoutMs(120).pollIntervalMs(10).build(),
                 probe);
         try (QwenEngineSpi gated = new GatedEngine(engine, gate, gate.options())) {
-            assertThatThrownBy(() -> gated.loadModel(Path.of("stub:big")))
+            assertThatThrownBy(() -> gated.loadModel("stub:big"))
                     .isInstanceOfSatisfying(QwenFfmException.class,
                             e -> assertThat(e.code()).isEqualTo(ErrorCodes.ERR_MEM_GATE))
                     .hasMessageContaining("1.5 GB") // 1024 MB model + 512 MB reserve
@@ -81,13 +81,13 @@ class MemoryGateTest {
         MemoryGate gate = MemoryGate.create(fastOptions(), probe);
 
         try (QwenEngineSpi first = new GatedEngine(e1, gate, gate.options())) {
-            first.loadModel(Path.of("stub:first"));
+            first.loadModel("stub:first");
             assertThat(e1.loadCalls.get()).isEqualTo(1);
 
             // engine thứ hai cùng gate: slot bị giữ → hết hạn chờ → ERR_GATE_TIMEOUT
             try (QwenEngineSpi second = new GatedEngine(e2, gate, gate.options())) {
                 long t0 = System.nanoTime();
-                assertThatThrownBy(() -> second.loadModel(Path.of("stub:second")))
+                assertThatThrownBy(() -> second.loadModel("stub:second"))
                         .isInstanceOfSatisfying(QwenFfmException.class,
                                 e -> assertThat(e.code()).isEqualTo(ErrorCodes.ERR_GATE_TIMEOUT));
                 long waitedMs = (System.nanoTime() - t0) / 1_000_000;
@@ -97,7 +97,7 @@ class MemoryGateTest {
         }
         // close() engine 1 → slot trả về → load lại thành công
         try (QwenEngineSpi second = new GatedEngine(e2, gate, gate.options())) {
-            second.loadModel(Path.of("stub:second"));
+            second.loadModel("stub:second");
             assertThat(e2.loadCalls.get()).isEqualTo(1);
         }
         assertThat(gate.stats().loadsGranted).isEqualTo(2);
@@ -107,7 +107,7 @@ class MemoryGateTest {
     void loadFailureReleasesSlotImmediately() {
         FakeEngine engine = new FakeEngine() {
             @Override
-            public void loadModel(Path modelPath) {
+            public void loadModel(String modelRef) {
                 loadCalls.incrementAndGet();
                 throw new IllegalStateException("model hỏng");
             }
@@ -116,13 +116,13 @@ class MemoryGateTest {
         probe.bytes = 5L << 30;
         MemoryGate gate = MemoryGate.create(fastOptions(), probe);
         try (QwenEngineSpi gated = new GatedEngine(engine, gate, gate.options())) {
-            assertThatThrownBy(() -> gated.loadModel(Path.of("stub:broken")))
+            assertThatThrownBy(() -> gated.loadModel("stub:broken"))
                     .isInstanceOf(IllegalStateException.class);
         }
         // slot đã trả → engine khác load được ngay (không kẹt slot ma)
         FakeEngine other = new FakeEngine();
         try (QwenEngineSpi gated2 = new GatedEngine(other, gate, gate.options())) {
-            gated2.loadModel(Path.of("stub:next"));
+            gated2.loadModel("stub:next");
             assertThat(other.loadCalls.get()).isEqualTo(1);
         }
     }
@@ -155,7 +155,7 @@ class MemoryGateTest {
         MemoryGate gate = MemoryGate.create(fastOptions(), probe); // maxRuns = 1
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try (QwenEngineSpi gated = new GatedEngine(engine, gate, gate.options())) {
-            gated.loadModel(Path.of("stub:serial"));
+            gated.loadModel("stub:serial");
             CountDownLatch firstEntered = new CountDownLatch(1);
             Future<String> first = pool.submit(() -> {
                 String r = gated.generate("a", GenParams.defaults());
@@ -192,7 +192,7 @@ class MemoryGateTest {
                 probe);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try (QwenEngineSpi gated = new GatedEngine(engine, gate, gate.options())) {
-            gated.loadModel(Path.of("stub:busy"));
+            gated.loadModel("stub:busy");
             Future<?> first = pool.submit(() -> gated.generate("a", GenParams.defaults()));
             while (gate.stats().runsGranted < 1) {
                 Thread.sleep(5);
@@ -241,9 +241,9 @@ class MemoryGateTest {
                         .reserveBytes(512L << 20).waitTimeoutMs(300).pollIntervalMs(10).build(),
                 probe);
         try (QwenEngineSpi gated = new GatedEngine(engine, gate, gate.options())) {
-            gated.loadModel(Path.of("stub:m1")); // cần 1 GB + 512 MB ≤ 3 GB → pass
+            gated.loadModel("stub:m1"); // cần 1 GB + 512 MB ≤ 3 GB → pass
             probe.bytes = 1L << 30; // RAM rơi còn 1 GB
-            assertThatThrownBy(() -> gated.loadModel(Path.of("stub:m2")))
+            assertThatThrownBy(() -> gated.loadModel("stub:m2"))
                     .isInstanceOfSatisfying(QwenFfmException.class,
                             e -> assertThat(e.code()).isEqualTo(ErrorCodes.ERR_MEM_GATE));
             // load lần đầu vẫn giữ slot; native chỉ load đúng 1 lần
@@ -260,7 +260,7 @@ class MemoryGateTest {
         probe.bytes = 0; // "hết RAM" cũng không chặn — dùng cho CI/disable
         MemoryGate gate = MemoryGate.create(MemoryGateOptions.lenient(), probe);
         try (QwenEngineSpi gated = new GatedEngine(engine, gate, MemoryGateOptions.lenient())) {
-            gated.loadModel(Path.of("stub:free"));
+            gated.loadModel("stub:free");
             assertThat(gated.generate("x", GenParams.defaults())).isEqualTo("ok:x");
         }
     }
@@ -275,7 +275,7 @@ class MemoryGateTest {
             assertThat(gated.version()).isEqualTo("0.0-test");
             assertThat(gated.abiVersion()).isEqualTo(1);
             assertThat(gated.stats().engine()).isEqualTo("fake");
-            gated.loadModel(Path.of("stub:passthrough"));
+            gated.loadModel("stub:passthrough");
             assertThat(gated.isLoaded()).isTrue();
             assertThat(gated.gateStats().loadsGranted).isEqualTo(1);
         }

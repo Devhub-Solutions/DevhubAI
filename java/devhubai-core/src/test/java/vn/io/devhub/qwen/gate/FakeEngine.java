@@ -25,7 +25,7 @@ class FakeEngine implements QwenEngineSpi {
     @Override public int detectIsa() { return 0; }
 
     @Override
-    public void loadModel(Path modelPath) {
+    public void loadModel(String modelRef) {
         loadCalls.incrementAndGet();
         loaded = true;
     }

@@ -14,7 +14,7 @@ public final class DebugStream {
         QwenRustCore core = QwenRustCore.load(Path.of(lib));
         try (QwenRustEngine engine = new QwenRustEngine(core,
                 RustConfig.builder().engine("reference").sim(0, 0, 24).build())) {
-            engine.loadModel(Path.of("stub:debug"));
+            engine.loadModel("stub:debug");
             int[] count = {0};
             try {
                 var session = engine.generateStream("debug stream",

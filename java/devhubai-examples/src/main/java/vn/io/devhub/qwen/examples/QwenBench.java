@@ -58,7 +58,7 @@ public final class QwenBench {
         try (QwenEngineSpi raw = new vn.io.devhub.qwen.rust.QwenRustEngine(core,
                 RustConfig.builder().engine(engineType).build());
              QwenEngineSpi qwen = vn.io.devhub.qwen.gate.QwenEngines.gated(raw)) {
-            qwen.loadModel(Path.of(model));
+            qwen.loadModel(model);
             List<String> lines = Files.readAllLines(prompts, StandardCharsets.UTF_8).stream()
                     .map(String::trim)
                     .filter(s -> !s.isEmpty() && !s.startsWith("#"))

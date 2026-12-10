@@ -28,11 +28,22 @@ public interface QwenEngineSpi extends AutoCloseable {
     int detectIsa();
 
     /**
-     * Nạp model. GGUF: đường dẫn file .gguf (fast-fail nếu header sai trong vài ms).
-     * Safetensors: id/dir mô hình (Hugging Face hoặc local); khi bật speculative
-     * trong config thì target = mô hình này, draft lấy từ config.
+     * Nạp model theo model-ref. GGUF: đường dẫn file .gguf (fast-fail nếu header
+     * sai trong vài ms). Safetensors: id/dir mô hình (Hugging Face hoặc local);
+     * engine tham chiếu nhận pseudo-uri như {@code "stub:java"}. Dùng String
+     * (không Path) để cross-platform — Windows cấm ':' trong Path.
+     * Khi bật speculative trong config thì target = mô hình này, draft lấy từ config.
      */
-    void loadModel(Path modelPath);
+    void loadModel(String modelRef);
+
+    /**
+     * Tiện cho caller đã có {@link Path} tới file model thật — default method
+     * giữ nguyên mọi call site hiện có (Path.toString() của file thật luôn là
+     * model-ref hợp lệ, kể cả trên Windows).
+     */
+    default void loadModel(Path modelPath) {
+        loadModel(modelPath.toString());
+    }
 
     boolean isLoaded();
 

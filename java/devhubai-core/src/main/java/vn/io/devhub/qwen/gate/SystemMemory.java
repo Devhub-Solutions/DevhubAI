@@ -67,6 +67,16 @@ public final class SystemMemory implements MemoryProbe {
         } catch (IOException | RuntimeException ignored) {
             // rơi xuống nguồn kế tiếp
         }
+        // macOS: free-page của MXBean sai lệch nghiêm trọng (macOS dùng gần hết RAM
+        // cho cache — số "free" thực vài trăm MB dù máy rảnh 20 GB). vm_stat cho
+        // ước lượng sát Activity Monitor: free + speculative + purgeable.
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("mac") || os.contains("darwin")) {
+            Long mac = macAvailableBytes();
+            if (mac != null && mac >= 0) {
+                return mac;
+            }
+        }
         if (osBean != null) {
             long free = osBean.getFreePhysicalMemorySize();
             if (free >= 0) {
@@ -74,5 +84,53 @@ public final class SystemMemory implements MemoryProbe {
             }
         }
         return Long.MAX_VALUE; // fail-open: không đo được thì không chặn
+    }
+
+    /**
+     * macOS: đọc {@code /usr/bin/vm_stat}, trả về bytes khả dụng
+     * (free + speculative + purgeable) × page size — hoặc {@code null} nếu
+     * không chạy được (không phải macOS, timeout) để caller dùng nguồn kế tiếp.
+     */
+    private static Long macAvailableBytes() {
+        try {
+            Process p = new ProcessBuilder("/usr/bin/vm_stat").redirectErrorStream(true).start();
+            long pageSize = 4096;
+            long free = -1, speculative = 0, purgeable = 0;
+            try (var r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (line.startsWith("Mach Virtual Memory Statistics")) {
+                        // "Mach Virtual Memory Statistics (page size of 16384 bytes)"
+                        var m = java.util.regex.Pattern
+                                .compile("page size of (\\d+) bytes").matcher(line);
+                        if (m.find()) {
+                            pageSize = Long.parseLong(m.group(1));
+                        }
+                    } else if (line.startsWith("Pages free:")) {
+                        free = parsePages(line);
+                    } else if (line.startsWith("Pages speculative:")) {
+                        speculative = parsePages(line);
+                    } else if (line.startsWith("Pages purgeable:")) {
+                        purgeable = parsePages(line);
+                    }
+                }
+            }
+            boolean finished = p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+            if (finished && free >= 0) {
+                return (free + speculative + purgeable) * pageSize;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception ignored) {
+            // rơi xuống nguồn kế tiếp
+        }
+        return null;
+    }
+
+    /** "Pages free:        123456." → 123456 */
+    private static long parsePages(String line) {
+        String tail = line.trim().split("\\s+")[2];
+        return Long.parseLong(tail.replace(".", "").replace(",", ""));
     }
 }

@@ -96,7 +96,7 @@ public class QwenRustAutoConfiguration {
 
         String modelPath = resolveModelPath(props, modelManager);
         if (modelPath != null && !modelPath.isBlank()) {
-            engine.loadModel(Path.of(modelPath.trim()));
+            engine.loadModel(modelPath.trim());
         }
         return engine;
     }

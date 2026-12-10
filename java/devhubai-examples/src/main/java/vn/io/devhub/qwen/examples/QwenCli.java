@@ -50,7 +50,7 @@ public final class QwenCli {
             } else {
                 System.out.println("gate    : OFF (--no-gate)");
             }
-            qwen.loadModel(Path.of(model));
+            qwen.loadModel(model);
             GenParams.Builder pb = GenParams.builder().maxTokens(maxTokens).seed(42);
             if (stopFlag != null) {
                 pb.addStop(stopFlag);

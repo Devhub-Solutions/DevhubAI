@@ -10,7 +10,6 @@ import vn.io.devhub.qwen.api.TokenCallback;
 import vn.io.devhub.qwen.api.RustConfig;
 
 import java.lang.ref.Cleaner;
-import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Cài đặt {@link QwenEngineSpi} trên Rust core. Vòng đời:
  * <pre>
  *   try (QwenEngineSpi engine = new QwenRustEngine(core, config)) {
- *       engine.loadModel(Path.of("qwen3-0.6b-q4k.gguf"));
+ *       engine.loadModel("/models/qwen3-0.6b-q4k.gguf");
  *       String text = engine.generate("Xin chào", GenParams.defaults());
  *   } // close() → qrs_engine_free; Cleaner chỉ là lưới an toàn nếu quên close
  * </pre>
@@ -89,10 +88,10 @@ public final class QwenRustEngine implements QwenEngineSpi {
     }
 
     @Override
-    public void loadModel(Path modelPath) {
-        Objects.requireNonNull(modelPath, "modelPath");
+    public void loadModel(String modelRef) {
+        Objects.requireNonNull(modelRef, "modelRef");
         synchronized (runLock) {
-            core.loadModel(handle, modelPath.toString());
+            core.loadModel(handle, modelRef);
         }
     }
 

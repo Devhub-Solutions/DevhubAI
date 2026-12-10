@@ -37,7 +37,8 @@ jobs:
           targets: ${{ matrix.cross || '' }}
       - name: Test (reference engine — nhanh, chạy mọi OS)
         if: ${{ !matrix.cross }}
-        run: cargo test --manifest-path rust-core/Cargo.toml
+        # --test-threads=1: test ABI assert trên Registry toàn cục → serial cho deterministic
+        run: cargo test --manifest-path rust-core/Cargo.toml -- --test-threads=1
       - name: Cross-compile check cho Intel Mac (x86_64-apple-darwin)
         if: matrix.cross
         run: cargo build --manifest-path rust-core/Cargo.toml --target ${{ matrix.cross }}
@@ -56,7 +57,7 @@ jobs:
         with:
           workspaces: rust-core
       - name: Test (feature mistralrs — compile thật engine)
-        run: cargo test --manifest-path rust-core/Cargo.toml --features mistralrs
+        run: cargo test --manifest-path rust-core/Cargo.toml --features mistralrs -- --test-threads=1
 
   java:
     name: Java FFM (JDK ${{ matrix.jdk }}, ${{ matrix.os }})
@@ -67,9 +68,6 @@ jobs:
         include:
           - os: ubuntu-latest
             jdk: '25'
-            lib: libqwen_rs_core.so
-          - os: ubuntu-latest
-            jdk: '22'
             lib: libqwen_rs_core.so
           - os: ubuntu-24.04-arm
             jdk: '25'

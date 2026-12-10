@@ -99,7 +99,7 @@ class QwenRuntimeTest {
         rt.switchModel(modelFile);
         assertThat(created).hasSize(1);
         assertThat(created.get(0).loadCalls.get()).isEqualTo(1);
-        assertThat(created.get(0).lastLoadedPath).isEqualTo(modelFile.toAbsolutePath().normalize());
+        assertThat(created.get(0).lastLoadedRef).isEqualTo(modelFile.toAbsolutePath().normalize().toString());
         assertThat(rt.isLoaded()).isTrue();
         assertThat(rt.activePath()).isEqualTo(modelFile.toAbsolutePath().normalize());
         assertThat(rt.activeSpec()).isNull(); // file cục bộ không gắn spec
@@ -253,7 +253,7 @@ class QwenRuntimeTest {
                     @Override public String version() { return "0"; }
                     @Override public int abiVersion() { return 1; }
                     @Override public int detectIsa() { return 0; }
-                    @Override public void loadModel(Path modelPath) {
+                    @Override public void loadModel(String modelRef) {
                         throw new QwenFfmException(ErrorCodes.ERR_MODEL_LOAD_FAILED, "GGUF header sai");
                     }
                     @Override public boolean isLoaded() { return false; }

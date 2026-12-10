@@ -19,7 +19,7 @@ import java.util.Objects;
  * // Code gọi giữ nguyên 100% chữ ký cũ:
  * QwenEngineSpi engine = QwenEngines.gated(new QwenRustCore(...)...);
  * try (engine) {
- *     engine.loadModel(Path.of("Qwen3-1.7B-Q4_K_M.gguf")); // gate: slot model + check RAM
+ *     engine.loadModel("/models/Qwen3-1.7B-Q4_K_M.gguf"); // gate: slot model + check RAM
  *     String out = engine.generate(prompt, params);        // gate: permit run + check RAM
  * } // close(): trả slot model về gate
  * </pre>
@@ -32,7 +32,7 @@ import java.util.Objects;
  *
  * <p>Hành vi:</p>
  * <ul>
- *   <li>{@link #loadModel(Path)}: kích thước model đo từ file (nếu tồn tại);
+ *   <li>{@link #loadModel(String)}: kích thước model đo từ file (nếu model-ref là path tồn tại);
  *     nạp đè khi đã giữ slot thì chỉ kiểm RAM ({@link MemoryGate#checkLoadMemory}).
  *     Load lỗi → trả slot ngay.</li>
  *   <li>{@link #generate}/{@link #generateStream}: lấy permit run; thiếu RAM/
@@ -82,16 +82,16 @@ public final class GatedEngine implements QwenEngineSpi {
     }
 
     @Override
-    public void loadModel(Path modelPath) {
-        Objects.requireNonNull(modelPath, "modelPath");
-        long modelBytes = modelBytesOf(modelPath);
+    public void loadModel(String modelRef) {
+        Objects.requireNonNull(modelRef, "modelRef");
+        long modelBytes = modelBytesOf(modelRef);
         if (loadPermit == null) {
             this.loadPermit = gate.beginLoad(modelBytes); // chờ slot + đủ RAM
         } else {
             gate.checkLoadMemory(modelBytes); // nạp đè: chỉ kiểm RAM, không lấy thêm slot
         }
         try {
-            delegate.loadModel(modelPath);
+            delegate.loadModel(modelRef);
         } catch (RuntimeException e) {
             // load lỗi → native đã giải phóng; trả slot để engine khác dùng máy
             GatePermit p = loadPermit;
@@ -160,12 +160,14 @@ public final class GatedEngine implements QwenEngineSpi {
 
     // ---------------------------------------------------------------- internals
 
-    private long modelBytesOf(Path modelPath) {
+    private long modelBytesOf(String modelRef) {
         if (opts.modelSizeBytes() > 0) {
             return opts.modelSizeBytes();
         }
         try {
-            return Files.size(modelPath); // path không tồn tại (stub:) → 0
+            // model-ref có thể là pseudo-uri (stub:...) không phải Path hợp lệ trên
+            // Windows — InvalidPathException rơi vào catch chung → 0 như cũ.
+            return Files.size(Path.of(modelRef));
         } catch (Exception ignored) {
             return 0;
         }

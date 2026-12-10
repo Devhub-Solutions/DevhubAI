@@ -32,7 +32,7 @@ class RustCoreInferenceTest extends NativeLibBase {
     private QwenEngineSpi newLoadedEngine() {
         QwenEngineSpi engine = new QwenRustEngine(core,
                 RustConfig.builder().forTesting().build());
-        engine.loadModel(Path.of("stub:java"));
+        engine.loadModel("stub:java");
         return engine;
     }
 
@@ -182,7 +182,7 @@ class RustCoreInferenceTest extends NativeLibBase {
     void cancelFromOtherThreadInterruptsStream() throws Exception {
         try (QwenEngineSpi engine = new QwenRustEngine(core, RustConfig.builder()
                 .engine("reference").sim(0, 25, 50).build())) {
-            engine.loadModel(Path.of("stub:java"));
+            engine.loadModel("stub:java");
             AtomicInteger tokens = new AtomicInteger();
             Thread worker = new Thread(() -> {
                 try {
@@ -206,7 +206,7 @@ class RustCoreInferenceTest extends NativeLibBase {
     void secondRunWhileBusyMapsToBusyError() throws Exception {
         try (QwenEngineSpi engine = new QwenRustEngine(core, RustConfig.builder()
                 .engine("reference").sim(0, 15, 20).build())) {
-            engine.loadModel(Path.of("stub:java"));
+            engine.loadModel("stub:java");
             Thread worker = new Thread(() -> engine.generate("slow run",
                     GenParams.builder().seed(1).maxTokens(20).build()));
             worker.start();
