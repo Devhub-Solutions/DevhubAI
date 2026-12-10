@@ -35,5 +35,28 @@
         </includes>
       </resource>
     </resources>
+    <plugins>
+      <!-- Native jar không có code Java → maven-javadoc-plugin skip, không attach
+           javadoc jar, nhưng Central Portal YÊU CẦU javadoc jar cho mọi jar.
+           Trick chuẩn (như lwjgl): attach javadoc jar stub chứa README + LICENSE. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.1</version>
+        <executions>
+          <execution>
+            <id>empty-javadoc-jar</id>
+            <phase>package</phase>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+            <configuration>
+              <classifier>javadoc</classifier>
+              <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
   </build>
 </project>
