@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."   # repo root
 
-JAR="java/devhubai/target/devhubai-0.1.1.jar"
+VER="$(grep -m1 -oP '(?<=<version>)[^<]+' java/pom.xml)"
+JAR="java/devhubai/target/devhubai-$VER.jar"
 test -s "$JAR" || { echo "Chưa build jar — chạy: mvn -B package -DskipTests --file java/pom.xml"; exit 1; }
 
 SO="rust-core/target/release/libqwen_rs_core.so"
@@ -14,11 +15,11 @@ test -s "$SO" || { echo "Chưa build Rust — chạy: cargo build --release --ma
 DIST=/tmp/qrs-dist
 CACHE=/tmp/qrs-cache
 rm -rf "$DIST" "$CACHE"
-mkdir -p "$DIST/fake-release/v0.1.1"
-cp "$SO" "$DIST/fake-release/v0.1.1/devhubai-native-linux-x86_64.so"
-( cd "$DIST/fake-release/v0.1.1" && sha256sum devhubai-native-linux-x86_64.so > SHA256SUMS.txt )
+mkdir -p "$DIST/fake-release/v$VER"
+cp "$SO" "$DIST/fake-release/v$VER/devhubai-native-linux-x86_64.so"
+( cd "$DIST/fake-release/v$VER" && sha256sum devhubai-native-linux-x86_64.so > SHA256SUMS.txt )
 echo "--- SHA256SUMS.txt (đúng) ---"
-cat "$DIST/fake-release/v0.1.1/SHA256SUMS.txt"
+cat "$DIST/fake-release/v$VER/SHA256SUMS.txt"
 
 PORT=18923
 # Đảm bảo loader KHÔNG nhảy bước QRS_LIB_PATH — phải đi qua download + verify
@@ -43,7 +44,7 @@ echo "=== 1) Tải lần đầu: download + verify + load ==="
 
 echo "=== 2) Lần 2: dùng cache (server không nhận thêm request mới cho asset) ==="
 "$JAVA" "${COMMON_ARGS[@]}" LoaderE2E
-REQ=$(grep -c "GET /fake-release/v0.1.1/devhubai-native" /tmp/qrs-http.log || true)
+REQ=$(grep -c "GET /fake-release/v$VER/devhubai-native" /tmp/qrs-http.log || true)
 echo "Số request asset nhận được (phải = 1): $REQ"
 
 echo "=== 3) Cache trỏ đúng file nạp được (nội dung = native gốc) ==="
@@ -51,9 +52,9 @@ cmp "$CACHE/libqwen_rs_core.so" "$SO" && echo "CACHE GIỐNG HỆT GỐC ✓"
 
 echo "=== 4) Checksum sai → phải TỪ CHỐI nạp (fail closed) ==="
 TAMPER=/tmp/qrs-tamper
-mkdir -p "$TAMPER/fake-release/v0.1.1"
-cp "$SO" "$TAMPER/fake-release/v0.1.1/devhubai-native-linux-x86_64.so"
-printf '%s  devhubai-native-linux-x86_64.so\n' "$(printf 'a%.0s' $(seq 1 64))" > "$TAMPER/fake-release/v0.1.1/SHA256SUMS.txt"
+mkdir -p "$TAMPER/fake-release/v$VER"
+cp "$SO" "$TAMPER/fake-release/v$VER/devhubai-native-linux-x86_64.so"
+printf '%s  devhubai-native-linux-x86_64.so\n' "$(printf 'a%.0s' $(seq 1 64))" > "$TAMPER/fake-release/v$VER/SHA256SUMS.txt"
 kill $HTTP_PID 2>/dev/null || true
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$TAMPER" >/tmp/qrs-http-tamper.log 2>&1 &
 HTTP_PID=$!
