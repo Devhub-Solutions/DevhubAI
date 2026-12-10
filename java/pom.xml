@@ -91,6 +91,10 @@
           <!-- FFM (JEP 454): bật native access để không còn cảnh báo JVM -->
           <configuration>
             <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+            <!-- Test đọc project.version thay vì hardcode — bump version không vỡ test -->
+            <systemPropertyVariables>
+              <project.version>${project.version}</project.version>
+            </systemPropertyVariables>
           </configuration>
         </plugin>
         <plugin>

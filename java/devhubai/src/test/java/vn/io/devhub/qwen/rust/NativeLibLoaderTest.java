@@ -58,16 +58,23 @@ class NativeLibLoaderTest {
 
     @Test
     void sdkVersionComesFromFilteredResource() {
-        // version.properties được Maven filter thành 0.1.0 lúc build
-        assertThat(NativeLibLoader.sdkVersion()).isEqualTo("0.1.0");
+        // version.properties được Maven filter với ${project.version} lúc build —
+        // KHÔNG hardcode version (bump version không được làm vỡ test).
+        String v = NativeLibLoader.sdkVersion();
+        assertThat(v).matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?");
+        String projectVersion = System.getProperty("project.version");
+        if (projectVersion != null && !projectVersion.isBlank()) {
+            assertThat(v).isEqualTo(projectVersion);
+        }
     }
 
     @Test
     void nativesJarUrlUsesMavenCentralLayout() {
         String url = NativeLibLoader.nativesJarUrl();
         String artifact = "devhubai-natives-" + NativeLibLoader.platform();
+        String v = NativeLibLoader.sdkVersion();
         assertThat(url).isEqualTo("https://repo1.maven.org/maven2/vn/io/devhub/"
-                + artifact + "/0.1.0/" + artifact + "-0.1.0.jar");
+                + artifact + "/" + v + "/" + artifact + "-" + v + ".jar");
     }
 
     @Test
