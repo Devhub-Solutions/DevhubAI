@@ -36,7 +36,7 @@ jobs:
           components: ${{ matrix.clippy && 'clippy' || '' }}
           targets: ${{ matrix.cross || '' }}
       - name: Test (reference engine — nhanh, chạy mọi OS)
-        if: !matrix.cross
+        if: ${{ !matrix.cross }}
         run: cargo test --manifest-path rust-core/Cargo.toml
       - name: Cross-compile check cho Intel Mac (x86_64-apple-darwin)
         if: matrix.cross
